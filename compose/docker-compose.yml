@@ -117,6 +117,8 @@ services:
     devices:
       # Add one line per HDD after they're installed (scripts/print-scrutiny-devices.sh helps)
       - /dev/nvme0:/dev/nvme0
+      - /dev/sda:/dev/sda
+      - /dev/sdb:/dev/sdb
     ports:
       - "8080:8080"
     restart: always
