@@ -372,6 +372,7 @@ sudo /opt/obento/scripts/create-pool.sh /dev/disk/by-id/ata-..._AAAA /dev/disk/b
 
 ```bash
 obento stop immich-server immich-machine-learning vaultwarden opencloud jellyfin
+obento stop sabnzbd sonarr radarr bazarr   # only with the downloads module: they write into the media folder
 sudo rsync -aHAX --info=progress2 /srv/immich/library/ /tank/photos/
 sudo rsync -aHAX /srv/vaultwarden/ /tank/vaultwarden/
 sudo rsync -aHAX --info=progress2 /srv/opencloud/data/ /tank/opencloud/
