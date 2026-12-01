@@ -1,0 +1,45 @@
+# Mail archive (module mail; see modules/README.md). obento adds this file to compose/docker-compose.yml when the
+# module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Mail archive (optional)
+  # A copy of each Gmail account, kept current by obento-mailsync.timer (imapsync, every 30 minutes) and read
+  # with any mail app at mail.<APPS_DOMAIN> (IMAP on 993 through Traefik) or in Roundcube at the same address.
+  # Read-only for people: deleting in Gmail or in a mail app never removes anything here. RUNBOOK "Mail archive".
+  dovecot:
+    container_name: dovecot
+    # Pinned: Dovecot's settings change between releases. Read the release notes before raising it.
+    image: dovecot/dovecot:2.4.4
+    volumes:
+      # Runs as 1000:1000 (vmail in the image), which owns MAIL_LOCATION (install.sh).
+      - ${MAIL_LOCATION:-/srv/mail/data}:/srv/vmail
+      # Replaces the image's conf.d: modules/mail/dovecot.conf, copied here by install.sh.
+      - ${SSD_DATA}/mail/conf.d:/etc/dovecot/conf.d:ro
+      # People's and the sync login's passwords (hashed), written by 'sudo obento setup mail'.
+      - ${SSD_DATA}/mail/auth:/etc/dovecot/auth:ro
+    environment:
+      TZ: ${TZ}
+    ports:
+      # Plain IMAP for Traefik (which adds TLS) and the Takeout import, on this machine only.
+      - "127.0.0.1:1143:31143"
+    restart: always
+
+  # Webmail for the archive at https://mail.<APPS_DOMAIN>, signing in with the archive's own passwords.
+  roundcube:
+    container_name: roundcube
+    image: roundcube/roundcubemail:1.7.x-apache
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: dovecot
+      ROUNDCUBEMAIL_DEFAULT_PORT: "31143"
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_SKIN: elastic
+      ROUNDCUBEMAIL_PLUGINS: zipdownload
+      # Nothing is sent from the archive.
+      ROUNDCUBEMAIL_SMTP_SERVER: ""
+      TZ: ${TZ}
+    volumes:
+      # Roundcube's own settings and per-person preferences (Apache runs as www-data, 33).
+      - ${SSD_DATA}/roundcube:/var/roundcube/db
+    ports:
+      - "127.0.0.1:8090:80"
+    depends_on: [dovecot]
+    restart: always

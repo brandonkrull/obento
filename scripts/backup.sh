@@ -4,8 +4,8 @@
 #   sudo scripts/backup.sh            # run a backup now
 #   sudo scripts/backup.sh --verify   # deep check: read 5% of the repo's data back from B2
 #
-# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the repo config.
-# Thumbnails/transcodes are skipped (Immich regenerates them).
+# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, the
+# repo config. Thumbnails/transcodes and the mail search index are skipped (they're rebuilt).
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
 require_root
@@ -38,13 +38,14 @@ find "$DUMP_DIR" -name 'immich-*.sql.gz' -mtime +14 -delete
 
 PATHS=("$IMMICH_UPLOAD_LOCATION/library" "$IMMICH_UPLOAD_LOCATION/upload" "$IMMICH_UPLOAD_LOCATION/profile"
        "$DUMP_DIR" /etc/obento /opt/obento)
-for p in "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DATA/opencloud/config" "${OPENCLOUD_DATA:-}"; do
+for p in "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DATA/opencloud/config" "${OPENCLOUD_DATA:-}" \
+         "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth"; do
   [[ -n "$p" && -d "$p" ]] && PATHS+=("$p")
 done
 EXISTING=(); for p in "${PATHS[@]}"; do [[ -e "$p" ]] && EXISTING+=("$p"); done
 
 log "restic backup"
-restic backup --one-file-system=false --exclude-caches --tag nightly "${EXISTING[@]}"
+restic backup --one-file-system=false --exclude-caches --exclude fts-flatcurve --tag nightly "${EXISTING[@]}"
 restic forget --tag nightly --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune
 # Light integrity check every night; deep read-back check monthly via --verify.
 restic check

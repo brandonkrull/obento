@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Sets up the mail archive from mail-accounts (RUNBOOK "Mail archive"):
+#   the sync login's password  generated once, kept in /etc/obento/mail-sync.secret
+#   each person's password     asked for once; they sign in to the archive with it
+#   each Gmail account's folder created in that person's archive
+# Safe to re-run: it only adds what's missing.
+#
+# Usage: sudo obento setup mail                     (after 'obento up' with mail in MODULES)
+#        sudo obento setup mail --password <person>  (choose a new password for someone)
+source "$(dirname "$0")/../../scripts/lib.sh"
+source "$(dirname "$0")/../../scripts/modules.sh"
+source "$(dirname "$0")/accounts.sh"
+require_root
+load_env
+
+module_on mail || die "Add mail to MODULES in .env first, then 'obento update && obento up' (RUNBOOK)."
+AUTH="$SSD_DATA/mail/auth"
+RESET=""
+if [[ "${1:-}" == --password ]]; then
+  RESET="${2:?Usage: sudo obento setup mail --password <person>}"
+fi
+read_accounts
+docker ps --format '{{.Names}}' | grep -qx dovecot || die "Dovecot isn't running: 'obento up' first."
+
+# hash_line <name> <password>: a passwd-file line. The password goes through stdin, never the command line.
+hash_line() {
+  local hash
+  hash="$(printf '%s' "$2" | openssl passwd -6 -stdin)"
+  # shellcheck disable=SC2016  # $6$ is SHA-512 crypt's prefix, not a variable
+  [[ "$hash" == '$6$'* ]] || die "openssl couldn't hash the password."
+  printf '%s:{SHA512-CRYPT}%s\n' "$1" "$hash"
+}
+
+# set_hash <file> <name> <line>: replace or add one line, keeping the file's owner and mode.
+set_hash() {
+  local tmp
+  tmp="$(mktemp)"
+  grep -v "^$2:" "$1" > "$tmp" || true
+  printf '%s\n' "$3" >> "$tmp"
+  install -m 640 -o root -g 1000 "$tmp" "$1"
+  rm -f "$tmp"
+}
+
+# The sync login (person*sync): a random password nobody needs to know.
+if [[ ! -s "$MAIL_SYNC_SECRET" ]] || ! grep -q '^sync:' "$AUTH/masters"; then
+  log "Creating the sync login"
+  install -m 600 /dev/null "$MAIL_SYNC_SECRET"
+  openssl rand -base64 32 | tr -d '\n' > "$MAIL_SYNC_SECRET"
+  set_hash "$AUTH/masters" sync "$(hash_line sync "$(cat "$MAIL_SYNC_SECRET")")"
+fi
+
+# People: a password each, chosen here.
+if [[ -n "$RESET" ]]; then
+  account_people | grep -qx "$RESET" || die "'$RESET' isn't a person in mail-accounts."
+  sed -i "/^$RESET:/d" "$AUTH/users"
+fi
+for person in $(account_people); do
+  grep -q "^$person:" "$AUTH/users" && continue
+  read -rsp "New password for $person's mail archive (they sign in as '$person'): " pw1; echo
+  read -rsp "Again: " pw2; echo
+  [[ -n "$pw1" && "$pw1" == "$pw2" ]] || die "The passwords were empty or didn't match; run this again."
+  set_hash "$AUTH/users" "$person" "$(hash_line "$person" "$pw1")"
+  unset pw1 pw2
+  log "$person can now sign in (save the password in Vaultwarden)"
+done
+
+# Folders: one per Gmail account. doveadm isn't limited by the archive's read-only rule.
+for i in "${!ACCOUNT_PERSON[@]}"; do
+  person="${ACCOUNT_PERSON[$i]}" folder="${ACCOUNT_FOLDER[$i]}"
+  if ! docker exec dovecot doveadm mailbox list -u "$person" | grep -qx "$folder"; then
+    docker exec dovecot doveadm mailbox create -u "$person" "$folder"
+    log "Created folder $folder for $person (${ACCOUNT_ADDRESS[$i]})"
+  fi
+done
+
+log "Done. Next: import each account's Takeout (mail-import.py), then the first sync (RUNBOOK \"Mail archive\")."

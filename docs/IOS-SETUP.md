@@ -47,6 +47,7 @@ Wi-Fi or mobile data.
 | Files (Google Drive replacement) | **OpenCloud** | `https://files.<your domain>`, or `https://tamago.<tailnet>.ts.net:9200` |
 | Passwords | **Bitwarden** | `https://passwords.<your domain>`, or `https://tamago.<tailnet>.ts.net:8443` |
 | Media | **Jellyfin** (or **Swiftfin**, a native player) | `https://media.<your domain>`, or `https://tamago.<tailnet>.ts.net:8920` |
+| Mail archive | **Mail** (built in) | `mail.<your domain>` (only with the server's own web addresses) |
 | Alerts (admins only) | **ntfy** | your `NTFY_URL` and `NTFY_TOPIC` from `.env` |
 
 ### Immich (photo backup)
@@ -84,6 +85,20 @@ the next time it's connected.
 
 Open **Jellyfin** or **Swiftfin**, add a server with the address above, and sign in with your Jellyfin account.
 Either works; try the other if a video won't play.
+
+### Mail archive (old email, kept)
+
+A copy of your Gmail that stays even when something is deleted in Gmail, for finding old mail. Keep using
+Gmail for everything else.
+
+1. **Settings → Apps → Mail → Mail Accounts → Add Account → Other → Add Mail Account.**
+2. Name and email: anything (for example "Mail archive" and your Gmail address). Password: your archive
+   password (from whoever runs the server; not your Google password).
+3. Choose **IMAP**. Incoming and outgoing host name: `mail.<your domain>`, user name: your archive name
+   (for example `alex`). Leave the outgoing password empty: the archive doesn't send.
+4. **Save**, then turn off **Notes** for that account if it offers it. Each Gmail account is a folder.
+
+Messages there can be read and flagged but not deleted or moved.
 
 ### ntfy (server alerts, for whoever looks after the server)
 

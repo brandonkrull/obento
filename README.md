@@ -38,6 +38,7 @@ tailnet's name from the Tailscale admin console, and `home.example.com` stands f
 | `ups` | Clean shutdown when a USB-connected UPS runs low, and power alerts | |
 | `domain` | Your own short addresses for every app, and a portal: one page with every app, whether it's up, and the server's CPU, memory, SSD, free space on the hard drives and UPS battery ([Homepage](https://gethomepage.dev)) | `https://<domain>` |
 | `downloads` | A request page for shows and films, which are then downloaded from Usenet into Jellyfin's library with subtitles (Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr); needs `domain` | `https://requests.<domain>` and friends |
+| `mail` | A searchable archive of every Gmail account in the family, copied every 30 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
 | `pi` | The [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent on the server (and Node.js 22), using a model server of your own | |
 | `shell` | A nicer terminal on the server: the [Starship](https://starship.rs) prompt with the server's name in red, fuzzy history search (Ctrl-R), `z` to jump to folders, `ls` and `cat` with colours | |
 
@@ -170,6 +171,7 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `ups` | A UPS on USB | Check your model in `modules/ups/nut/ups.conf` ([Make it yours](#make-it-yours)) |
 | `domain` | A domain, deSEC | [Below](#domain-your-own-web-addresses-and-a-portal) |
 | `downloads` | `domain`, a Usenet provider and indexer | [Below](#downloads-automatic-tv-and-films) |
+| `mail` | `domain`, a Gmail app password per account | [RUNBOOK "Mail archive"](docs/RUNBOOK.md#mail-archive-optional-after-step-6) |
 | `pi` | An OpenAI-compatible model server | Set `PI_URL` and `PI_MODEL` in `.env`; `sudo ./install.sh` writes `~/.pi/agent` for you once |
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
 

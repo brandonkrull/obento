@@ -571,6 +571,76 @@ Unfinished downloads stay on the SSD (`/srv/downloads/incomplete`).
 Settings live in `/srv/{seerr,sonarr,radarr,prowlarr,sabnzbd,bazarr}` on the SSD; they aren't in the off-site
 backup, but setting them up again takes the steps above.
 
+## Mail archive (optional, after step 6)
+
+A copy of every Gmail account in the family on the server, searchable and kept current every 30 minutes. It's an
+archive, not a move away from Gmail: everyone keeps using Gmail, and the archive keeps everything, including
+mail later deleted in Gmail. People read it in any mail app (`mail.home.example.com`, IMAP on port 993) or in
+Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything.
+
+How it works: **Dovecot** holds the mail on its own pool dataset (`tank/mail`: one file per message, snapshots,
+the nightly B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
+account. **imapsync** copies Gmail's **All Mail** folder into it every 30 minutes (`obento-mailsync.timer`):
+messages from the last 14 days each time, every message once a week. It never deletes anything in Gmail or in
+the archive. Gmail only lets an account download about 2.5 GB a day over IMAP, so the history comes from a
+**Takeout** export (one download) and imapsync fills in what's newer; it recognises imported messages by their
+Message-ID instead of downloading them again.
+
+**For each Gmail account** (personal and Google Workspace alike):
+
+1. **App password**: turn on 2-Step Verification, then create one at
+   [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) (name it "mail archive").
+   It's a 16-letter password just for this; changing the Google password cancels it, and so does removing it
+   there. **Google Workspace**: in the admin console, IMAP access must be on (**Apps → Google Workspace → Gmail →
+   End user access**) and the account allowed 2-Step Verification.
+2. **Gmail settings → See all settings**: under **Forwarding and POP/IMAP**, **Folder size limits** must be "Do
+   not limit"; under **Labels**, **All Mail** must have **Show in IMAP** ticked. The sync copies Gmail's English
+   folder name `[Gmail]/All Mail`: an account in another language (where it's called something else) isn't
+   supported yet.
+3. **Takeout** ([takeout.google.com](https://takeout.google.com)): deselect all, select **Mail** (all mail,
+   MBOX format), export once, as `.zip`. Download it onto the pool, into its own folder per account, the same
+   way as the photo Takeout (step 7), and unzip it:
+   `unzip -d /tank/import/takeout-mail/alex-gmail takeout-*.zip`. The file to import is
+   `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by the import).
+
+**Then on the server:**
+
+1. **Which accounts**: `cp modules/mail/mail-accounts.example ~/obento/mail-accounts && chmod 600
+   ~/obento/mail-accounts`, then one line per Gmail account: the person whose archive it goes into, a folder
+   name, the address and its app password. Like `.env`, this file stays out of git.
+2. **Switch it on**: in `~/obento/.env`, add `mail` to `MODULES` (with `domain`) and `MAIL_LOCATION=/tank/mail`,
+   then `obento update && obento up && obento restart traefik portal`. `install.sh` creates `tank/mail`.
+3. `sudo obento setup mail`: asks for a password for each person (what they sign in to the archive with; save
+   it in Vaultwarden) and creates their folders. Safe to re-run; `sudo obento setup mail --password alex`
+   chooses a new password for someone.
+4. **Import each account's Takeout**, in a tmux window (a large mailbox takes an hour or more; run it again
+   after an interruption, it skips what's there):
+
+   ```bash
+   sudo python3 -I /opt/obento/modules/mail/mail-import.py alex Gmail \
+     "/tank/import/takeout-mail/alex-gmail/Takeout/Mail/All mail Including Spam and Trash.mbox"
+   ```
+
+5. **First sync**, which copies everything newer than the Takeout and compares the rest:
+   `sudo /opt/obento/modules/mail/mail-sync.sh --full`. After that the timer keeps it current
+   (`journalctl -u obento-mailsync` shows each run; an account that hasn't synced for a day sends an alert).
+6. **Check**: `sudo docker exec dovecot doveadm mailbox status -u alex messages '*'` gives each folder's count,
+   which should be close to the account's message count in Gmail (Takeout also has chats, which Gmail's All Mail
+   folder doesn't). Search for an old message by a word in its text, and open one with an attachment.
+7. **Devices**: [MAC-SETUP.md](MAC-SETUP.md#mail-archive) and [IOS-SETUP.md](IOS-SETUP.md) "Mail archive".
+
+**Adding an account later**: add its line to `~/obento/mail-accounts`, then `obento update && sudo obento setup
+mail`, import its Takeout if it's large, and `sudo /opt/obento/modules/mail/mail-sync.sh --full`.
+
+**When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
+changed): make a new one, put it in `~/obento/mail-accounts`, `obento update`, and run the sync by hand to see
+it work. `journalctl -u obento-mailsync` shows imapsync's own explanation.
+
+Mail lives in `/tank/mail/<person>/mail/<folder>/cur` (plain files, readable without Dovecot); the search index
+next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes) and
+`/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
+nothing, and the mail stays.
+
 ## Routine (automatic)
 
 | What | When | Alert |
@@ -581,6 +651,7 @@ backup, but setting them up again takes the steps above.
 | Capacity ≥ 80% / pool not ONLINE | hourly check | high / urgent |
 | Drive health + latency report | Mondays 8 am | weekly |
 | Snapshots (sanoid) | hourly, kept 24h/30d/12m | — |
+| Mail archive sync (module mail) | every 30 minutes | when an account hasn't synced for a day |
 | B2 backup | nightly 3:30 am | OK / FAILED |
 | B2 read-back check (5%) | monthly | result |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |

@@ -1,4 +1,6 @@
 .env
+# Gmail accounts and app passwords for the mail archive (modules/mail/mail-accounts.example)
+mail-accounts
 missing.txt
 __pycache__/
 .env.bak-*

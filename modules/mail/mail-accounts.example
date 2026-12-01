@@ -1,0 +1,12 @@
+# Gmail accounts to keep in the mail archive (module mail). Copy to ~/obento/mail-accounts (not in git), fill it
+# in, then 'sudo chmod 600 mail-accounts && obento update && sudo obento setup mail'.
+#
+# One line per Gmail account:  <person> <folder> <Gmail address> <app password>
+#   person        the archive account it goes into (a-z, 0-9, -); one per person, who signs in as this name
+#   folder        the folder in that archive (letters, digits, . _ -), one per Gmail account
+#   app password  from myaccount.google.com/apppasswords (needs 2-Step Verification); spaces are ignored.
+#                 Google Workspace: the admin allows IMAP and app passwords for the account first.
+#
+# alex   Gmail   alex@gmail.com        abcd efgh ijkl mnop
+# alex   Work    alex@example.com      qrst uvwx yzab cdef
+# sam    Gmail   sam@gmail.com         ghij klmn opqr stuv

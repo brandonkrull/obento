@@ -73,6 +73,7 @@ ssh tamago
 | Files (Google Drive replacement) | **OpenCloud**: `brew install --cask opencloud` | `https://files.<your domain>`, or `https://tamago.<tailnet>.ts.net:9200` |
 | Passwords | **Bitwarden**: `brew install --cask bitwarden`, plus the Bitwarden browser extension | `https://passwords.<your domain>`, or `https://tamago.<tailnet>.ts.net:8443` |
 | Media | **Jellyfin Media Player**: `brew install --cask jellyfin-media-player` | `https://media.<your domain>`, or `https://tamago.<tailnet>.ts.net:8920` |
+| Mail archive (every email, kept even after it's deleted in Gmail) | **Mail** (built in), or the browser | Mail app: `mail.<your domain>`; browser: `https://mail.<your domain>` |
 | Photos | Immich has no Mac app: use the browser (phones use the Immich app) | `https://photos.<your domain>`, or `https://tamago.<tailnet>.ts.net` |
 | Alerts | ntfy in the browser (allow notifications), or the phone app | `<NTFY_URL>/<NTFY_TOPIC>` from `.env`, e.g. `https://ntfy.sh/your-topic` |
 | Ad blocking admin | browser | `https://adblock.<your domain>`, or `http://tamago:3000` |
@@ -97,6 +98,22 @@ then `obento signups off`.
 ### Jellyfin
 
 Open **Jellyfin Media Player**, enter the server address when it asks for one, and sign in with your Jellyfin account.
+
+### Mail archive
+
+A copy of your Gmail, updated every half hour, that stays even when something is deleted in Gmail. It's for
+finding old mail, not for sending: you keep using Gmail as usual.
+
+1. **Mail → Settings → Accounts → +** (or **Mail → Add Account**), choose **Other Mail Account**.
+2. Name and email: anything (for example "Mail archive" and your Gmail address). Password: your archive
+   password (ask whoever runs the server; it isn't your Google password).
+3. When Mail asks for server details: account type **IMAP**, incoming and outgoing server
+   `mail.<your domain>`, user name your archive name (for example `alex`).
+4. Mail checks the account and adds it. If it asks about the outgoing server, leave it: the archive doesn't send.
+5. Each Gmail account is a folder in it. Search works across all of it, old messages included.
+
+Messages there can be read and flagged but not deleted or moved. In the browser, `https://mail.<your domain>`
+shows the same archive.
 
 ### Google Photos import
 

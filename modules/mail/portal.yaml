@@ -1,0 +1,7 @@
+# The mail archive's tile on the portal (domain module).
+- Family:
+    - Mail archive:
+        icon: roundcube.png
+        href: https://@mail@.{{HOMEPAGE_VAR_DOMAIN}}
+        description: Every email, searchable (Roundcube)
+        siteMonitor: http://127.0.0.1:8090

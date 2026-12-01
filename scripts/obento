@@ -24,7 +24,7 @@ Commands:
   signups on|off        let new Vaultwarden accounts be created (off again after 'off' or any 'obento up')
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
-  setup <module>        connect a module's apps to each other (downloads; RUNBOOK)
+  setup <module>        set up a module's apps once they run (downloads, mail; RUNBOOK)
   help                  show this help
 
 Runs docker compose with sudo from /opt/obento/compose, so it uses the live settings in
@@ -85,7 +85,7 @@ case "$cmd" in
                     m="${1:-}"; [[ $cmd == setup-downloads ]] && m=downloads
                     [[ -f "/opt/obento/modules/$m/setup.sh" ]] || { echo "obento: no setup for module '$m'" >&2; exit 2; }
                     sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
-                    exec "${sudo[@]}" "/opt/obento/modules/$m/setup.sh" ;;
+                    exec "${sudo[@]}" "/opt/obento/modules/$m/setup.sh" "${@:2}" ;;
   signups)          case "${1:-}" in
                       on)  COMPOSE_ENV=(VAULTWARDEN_SIGNUPS_ALLOWED=true); compose up -d vaultwarden
                            echo "Vaultwarden sign-ups are ON. Create the accounts, then run: obento signups off" ;;
