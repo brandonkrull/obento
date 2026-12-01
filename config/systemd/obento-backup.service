@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly restic backup to Backblaze B2
+Description=Daily restic backup to Backblaze B2
 After=network-online.target zfs.target docker.service
 Wants=network-online.target
 

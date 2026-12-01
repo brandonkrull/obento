@@ -46,7 +46,7 @@ apt-get() {
   command apt-get -o DPkg::Lock::Timeout=300 "$@"
 }
 
-# The timers (backup 03:30, health report Monday 08:00, ...) follow the server's clock; TZ alone only reaches the apps.
+# The timers (backup 13:30, health report Monday 08:00, ...) follow the server's clock; TZ alone only reaches the apps.
 if [[ -n "${TZ:-}" && -f "/usr/share/zoneinfo/$TZ" ]]; then
   timedatectl set-timezone "$TZ"
 else

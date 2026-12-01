@@ -70,7 +70,7 @@ on_exit() {
 trap on_exit EXIT
 
 attrs() { smart -A "$DEV" | awk '$1~/^(5|187|188|197|198|199)$/{print $1, $2, $10}'; }
-# wait_selftest [poll seconds]: wait while a self-test runs. smartd starts its own short test every night
+# wait_selftest [poll seconds]: wait while a self-test runs. smartd starts its own short test every day (13:00)
 # (config/smartd.conf); under badblocks' load such a test can stall for a day and then finish within minutes
 # once the drive is idle, and no new test can start until it does.
 wait_selftest() {

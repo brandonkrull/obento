@@ -2,7 +2,7 @@
 # Copies new Gmail messages into the mail archive (module mail), one Gmail account at a time. Run by
 # obento-mailsync.timer every 30 minutes; by hand:
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
-#   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself)
+#   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
 #
 # Only "All Mail" is copied: in IMAP every Gmail label is a folder, so it holds each message once (without Spam
 # and Trash). Nothing is ever deleted from the archive. Messages are matched by Message-ID, so ones the Takeout
@@ -32,8 +32,10 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   [[ -f "$STATE/$key.since" ]] || touch "$STATE/$key.since"
 
   # Recent messages every time (a cheap search); everything weekly, to catch what came in during an outage.
+  # The weekly one starts only between 09:00 and 21:59: it keeps the hard drives busy for a while.
   range=(--maxage 14)
-  if [[ "${1:-}" == --full ]] || (( $(age "$STATE/$key.full") > 7 * DAY )); then range=(); fi
+  hour=$((10#$(date +%H)))
+  if [[ "${1:-}" == --full ]] || (( $(age "$STATE/$key.full") > 7 * DAY && hour >= 9 && hour < 22 )); then range=(); fi
 
   # The passwords reach imapsync as files (not on its command line), readable only by its user (nobody).
   secrets="$(mktemp -d)"

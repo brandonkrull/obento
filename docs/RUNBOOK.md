@@ -358,7 +358,7 @@ drive, so it won't ask for the serial number:
 sudo tmux new -s burnA 'sudo /opt/obento/scripts/burnin.sh --resume /dev/disk/by-id/ata-WDC_WUH721818ALE604_AAAA'
 ```
 
-smartd's nightly short self-test can run into the burn-in: under badblocks' load it stalls for hours and then
+smartd's daily short self-test can run into the burn-in: under badblocks' load it stalls for hours and then
 finishes a few minutes after badblocks does. The script waits for it before starting the long test.
 
 ## 5. Create the pool
@@ -388,7 +388,7 @@ Edit `.env`: `IMMICH_UPLOAD_LOCATION=/tank/photos`, `VAULTWARDEN_DATA=/tank/vaul
 `OPENCLOUD_DATA=/tank/opencloud`, `MEDIA_LOCATION=/tank/media` → `sudo ./install.sh` → `obento up`.
 Check photos, files and media load, then delete the old copies on the SSD a week later.
 `install.sh` gives you the `Movies`, `Shows` and `Music` folders on `/tank/media` too, so copying in stays sudo-free.
-OpenCloud's config (`/srv/opencloud/config`, small, holds its keys) stays on the SSD and is backed up nightly.
+OpenCloud's config (`/srv/opencloud/config`, small, holds its keys) stays on the SSD and is backed up daily.
 
 ## 7. Import Google Photos and verify
 
@@ -579,7 +579,7 @@ mail later deleted in Gmail. People read it in any mail app (`mail.home.example.
 Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything.
 
 How it works: **Dovecot** holds the mail on its own pool dataset (`tank/mail`: one file per message, snapshots,
-the nightly B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
+the daily B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
 account. **imapsync** copies Gmail's **All Mail** folder into it every 30 minutes (`obento-mailsync.timer`):
 messages from the last 14 days each time, every message once a week. It never deletes anything in Gmail or in
 the archive. Gmail only lets an account download about 2.5 GB a day over IMAP, so the history comes from a
@@ -643,20 +643,36 @@ nothing, and the mail stays.
 
 ## Routine (automatic)
 
+The jobs that keep the hard drives busy for long (scrub, SMART self-tests, backup, the mail archive's weekly
+check) run in the daytime, so the drives are quiet at night if the server sits near where people sleep. The
+apps' own night jobs are set in each app: see "Quiet nights" below.
+
 | What | When | Alert |
 |---|---|---|
-| SMART short / long self-tests | daily 2 am / 1st Saturday 3 am | on any change |
+| SMART short / long self-tests | daily 1 pm / 1st Saturday 10 am | on any change |
 | ZFS events (errors, degraded) | instantly | urgent |
-| Scrub | 1st Sunday monthly | result either way |
+| Scrub | 1st Sunday monthly, 10 am | result either way |
 | Capacity ≥ 80% / pool not ONLINE | hourly check | high / urgent |
 | Drive health + latency report | Mondays 8 am | weekly |
 | Snapshots (sanoid) | hourly, kept 24h/30d/12m | — |
-| Mail archive sync (module mail) | every 30 minutes | when an account hasn't synced for a day |
-| B2 backup | nightly 3:30 am | OK / FAILED |
-| B2 read-back check (5%) | monthly | result |
+| Mail archive sync (module mail) | every 30 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
+| B2 backup | daily 1:30 pm | OK / FAILED |
+| B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |
 | Updates: Ubuntu, Docker, Tailscale, Node.js (not the kernel) | nightly, ~6 am | — (log: `/var/log/unattended-upgrades/`) |
 | Docker cleanup (old image layers, build cache) + reboot check | Sundays 4:30 am | "Reboot needed" when an update asks for one |
+
+### Quiet nights
+
+Some apps schedule heavy work at night by default; move it to the daytime in each app's settings:
+
+- **Immich**: Administration → Settings → **Nightly Tasks** → start time (for example 12:00), and **Backup
+  Settings** → the database backup schedule (for example `0 13 * * *`). A big import makes Immich convert videos
+  for hours; to stop that until the day, set Video Transcoding → Transcode policy to "Don't transcode any videos"
+  and set it back later (pausing the queues doesn't always stop it).
+- **Jellyfin**: Dashboard → Scheduled Tasks: move "Scan Media Library", "Generate Trickplay Images" and
+  "Extract Chapter Images" to a daytime hour.
+- **SABnzbd** (module downloads): Config → Scheduling: "Pause" at 22:00 and "Resume" at 08:00.
 
 ## Quarterly restore test
 

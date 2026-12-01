@@ -53,7 +53,7 @@ In the background, without you doing anything:
   report, backup results, and "reboot needed" after updates. Optionally also by email.
 - **Snapshots** of the pool with [sanoid](https://github.com/jimsalterjrs/sanoid) (hourly for photos,
   passwords and files), so a deleted or overwritten file can be recovered.
-- **Off-site backup** every night with [restic](https://restic.net) to Backblaze B2, plus a monthly read-back
+- **Off-site backup** every day with [restic](https://restic.net) to Backblaze B2, plus a monthly read-back
   check: photos, the Immich database, passwords, files and settings (not media).
 - **Clean shutdowns**: every app is stopped in order whenever the server shuts down or reboots, and with the
   `ups` module the server shuts itself down before the UPS battery runs out.

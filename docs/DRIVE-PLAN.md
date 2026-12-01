@@ -27,7 +27,7 @@ but it is still single redundancy — **off-site backup is the second layer.**
 3. **Before any drive swap or upgrade:** `zpool status -v`, `smartctl -a` on EVERY drive, check Scrutiny.
    Replace the weakest drive first. Never start a resilver with another drive showing errors.
 4. **Leave slack:** alert at 80% full. No quotas/reservations (they blocked snapshots in the article).
-5. **RAID is not backup.** sanoid snapshots (local mistakes) + restic → Backblaze B2 nightly (disasters).
+5. **RAID is not backup.** sanoid snapshots (local mistakes) + restic → Backblaze B2 daily (disasters).
    Monthly read-back verification of B2. Quarterly manual restore test.
 6. **Verify migrations independently** (`scripts/verify-takeout.py`). Keep Google One until verified + backed up.
 7. **Kernel updates are manual** (security updates are automatic); keep the previous kernel bootable.

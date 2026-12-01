@@ -1,8 +1,8 @@
 [Unit]
-Description=Nightly restic backup to Backblaze B2 (timer)
+Description=Daily restic backup to Backblaze B2 (timer)
 
 [Timer]
-OnCalendar=*-*-* 03:30
+OnCalendar=*-*-* 13:30
 RandomizedDelaySec=10min
 Persistent=true
 
