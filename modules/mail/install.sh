@@ -31,7 +31,7 @@ install -d -m 755 -o 33 -g 33 "$SSD_DATA/roundcube"
 if [[ -f "$REPO_DIR/mail-accounts" ]]; then
   install -m 600 "$REPO_DIR/mail-accounts" /etc/obento/mail-accounts
 else
-  warn "No mail-accounts in $REPO_DIR: copy modules/mail/mail-accounts.example there and fill it in (RUNBOOK \"Mail archive\")."
+  warn "No mail-accounts in $REPO_DIR: copy mail-accounts.example to mail-accounts there and fill it in (RUNBOOK \"Mail archive\")."
 fi
 
 # Every 30 minutes: new Gmail messages into the archive.

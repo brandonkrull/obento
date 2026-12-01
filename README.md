@@ -318,6 +318,7 @@ AGENTS.md                  notes for coding agents changing this repo
 CONTRIBUTING.md, LICENSE   how to contribute; MIT
 install.sh                 bootstrap (idempotent; doesn't touch the hard drives)
 .env.example               every setting and secret; copy to .env
+mail-accounts.example      Gmail accounts for the mail archive; copy to mail-accounts
 compose/docker-compose.yml the core apps
 modules/                   the optional parts, one folder each (README.md: what a module holds)
   core/                    always on: the core apps' addresses and portal tiles

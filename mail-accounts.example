@@ -1,5 +1,6 @@
 # Gmail accounts to keep in the mail archive (module mail). Copy to ~/obento/mail-accounts (not in git), fill it
-# in, then 'sudo chmod 600 mail-accounts && obento update && sudo obento setup mail'.
+# in (chmod 600 mail-accounts), then follow docs/RUNBOOK.md "Mail archive" (switch the module on, then
+# 'sudo obento setup mail').
 #
 # One line per Gmail account:  <person> <folder> <Gmail address> <app password>
 #   person        the archive account it goes into (a-z, 0-9, -); one per person, who signs in as this name

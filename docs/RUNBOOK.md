@@ -605,8 +605,8 @@ Message-ID instead of downloading them again.
 
 **Then on the server:**
 
-1. **Which accounts**: `cp modules/mail/mail-accounts.example ~/obento/mail-accounts && chmod 600
-   ~/obento/mail-accounts`, then one line per Gmail account: the person whose archive it goes into, a folder
+1. **Which accounts**: `cd ~/obento && cp mail-accounts.example mail-accounts && chmod 600 mail-accounts`,
+   then one line per Gmail account: the person whose archive it goes into, a folder
    name, the address and its app password. Like `.env`, this file stays out of git.
 2. **Switch it on**: in `~/obento/.env`, add `mail` to `MODULES` (with `domain`) and `MAIL_LOCATION=/tank/mail`,
    then `obento update && obento up && obento restart traefik portal`. `install.sh` creates `tank/mail`.

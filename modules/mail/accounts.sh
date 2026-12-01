@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The mail archive's account list (/etc/obento/mail-accounts, from ~/obento/mail-accounts): source after lib.sh.
-# read_accounts fills these, one entry per Gmail account (see mail-accounts.example):
+# read_accounts fills these, one entry per Gmail account (see mail-accounts.example at the repo root):
 #   ACCOUNT_PERSON ACCOUNT_FOLDER ACCOUNT_ADDRESS ACCOUNT_PASSWORD
 MAIL_ACCOUNTS="${MAIL_ACCOUNTS:-/etc/obento/mail-accounts}"
 # The sync login's password (plain, root only); its hash is in Dovecot's masters file.
