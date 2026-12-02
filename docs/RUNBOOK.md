@@ -486,7 +486,10 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
 1. Backblaze: create a **private** bucket + an application key limited to that bucket. Fill the restic vars in `.env`.
 2. Save `RESTIC_PASSWORD` in Vaultwarden **and** on paper in a drawer.
 3. `sudo ./install.sh && sudo /opt/obento/scripts/backup.sh --init`
-4. First run: `sudo systemctl start obento-backup` (1.6 TB upload takes days on home upload speeds; it resumes).
+4. First run: `sudo systemctl start --no-block obento-backup` (without `--no-block` the command waits until the
+   backup is done). It uploads photos, files, mail and the vault (not films/TV or the Takeout zips): hundreds of GB,
+   a day or more on home upload speeds. Follow it with `journalctl -u obento-backup -f`; it ends with a "Backup OK"
+   alert. Leave it running overnight: until the first backup finishes, a restart re-reads every file.
 5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`.
 
 **Only now cancel Google One.**

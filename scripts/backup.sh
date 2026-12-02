@@ -11,6 +11,8 @@ source "$(dirname "$(readlink -f "$0")")/lib.sh"
 require_root
 load_env
 export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+# systemd gives no $HOME, and without a local cache restic downloads its index from B2 on every run.
+export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/var/cache/restic}"
 
 DUMP_DIR="${SSD_DATA}/immich/db-dumps"
 if zfs list "$POOL_NAME/backups" >/dev/null 2>&1; then DUMP_DIR="/$POOL_NAME/backups/immich-db"; fi
