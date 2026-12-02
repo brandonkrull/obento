@@ -1,13 +1,20 @@
-# Gmail accounts to keep in the mail archive (module mail). Copy to ~/obento/mail-accounts (not in git), fill it
+# Email accounts to keep in the mail archive (module mail). Copy to ~/obento/mail-accounts (not in git), fill it
 # in (chmod 600 mail-accounts), then follow docs/RUNBOOK.md "Mail archive" (switch the module on, then
 # 'sudo obento setup mail').
 #
 # One line per Gmail account:  <person> <folder> <Gmail address> <app password>
 #   person        the archive account it goes into (a-z, 0-9, -); one per person, who signs in as this name
-#   folder        the folder in that archive (letters, digits, . _ -), one per Gmail account
+#   folder        the folder in that archive (letters, digits, . _ -), one per email account
 #   app password  from myaccount.google.com/apppasswords (needs 2-Step Verification); spaces are ignored.
 #                 Google Workspace: the admin allows IMAP and app passwords for the account first.
 #
+# Any other email account with IMAP:  <person> <folder> <login> imap=<server>[:<port>] <password>
+#   login         usually the email address
+#   server        the provider's IMAP server (port 993 unless given; another port must offer STARTTLS)
+#   password      the rest of the line, exactly as typed (spaces included). iCloud, Yahoo, AOL and Fastmail want
+#                 an app-specific password; Outlook.com and Microsoft 365 don't allow passwords for IMAP at all.
+#
 # alex   Gmail   alex@gmail.com        abcd efgh ijkl mnop
 # alex   Work    alex@example.com      qrst uvwx yzab cdef
+# alex   Old     alex@example.net      imap=mail.example.net   the password
 # sam    Gmail   sam@gmail.com         ghij klmn opqr stuv

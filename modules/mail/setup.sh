@@ -2,7 +2,7 @@
 # Sets up the mail archive from mail-accounts (RUNBOOK "Mail archive"):
 #   the sync login's password  generated once, kept in /etc/obento/mail-sync.secret
 #   each person's password     asked for once; they sign in to the archive with it
-#   each Gmail account's folder created in that person's archive
+#   each email account's folder created in that person's archive
 # Safe to re-run: it only adds what's missing.
 #
 # Usage: sudo obento setup mail                     (after 'obento up' with mail in MODULES)
@@ -64,7 +64,7 @@ for person in $(account_people); do
   log "$person can now sign in (save the password in Vaultwarden)"
 done
 
-# Folders: one per Gmail account. doveadm isn't limited by the archive's read-only rule.
+# Folders: one per email account. doveadm isn't limited by the archive's read-only rule.
 for i in "${!ACCOUNT_PERSON[@]}"; do
   person="${ACCOUNT_PERSON[$i]}" folder="${ACCOUNT_FOLDER[$i]}"
   if ! docker exec dovecot doveadm mailbox list -u "$person" | grep -qx "$folder"; then

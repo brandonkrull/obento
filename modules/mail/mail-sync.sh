@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Copies new Gmail messages into the mail archive (module mail), one Gmail account at a time. Run by
+# Copies new mail into the mail archive (module mail), one account at a time (Gmail, or any IMAP server). Run by
 # obento-mailsync.timer every 30 minutes; by hand:
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
 #
-# Only "All Mail" is copied: in IMAP every Gmail label is a folder, so it holds each message once (without Spam
-# and Trash). Nothing is ever deleted from the archive. Messages are matched by Message-ID, so ones the Takeout
+# From Gmail only "All Mail" is copied: in IMAP every Gmail label is a folder, so it holds each message once
+# (without Spam and Trash); from other servers every folder but trash, junk and drafts (accounts.sh,
+# account_source). Nothing is ever deleted from the archive. Messages are matched by Message-ID, so ones the Takeout
 # import already brought in are skipped. Alerts when an account hasn't synced for a day.
 source "$(dirname "$(readlink -f "$0")")/../../scripts/lib.sh"
 source "$(dirname "$(readlink -f "$0")")/accounts.sh"
@@ -39,19 +40,19 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
 
   # The passwords reach imapsync as files (not on its command line), readable only by its user (nobody).
   secrets="$(mktemp -d)"
-  printf '%s' "${ACCOUNT_PASSWORD[$i]}" > "$secrets/gmail"
+  printf '%s' "${ACCOUNT_PASSWORD[$i]}" > "$secrets/source"
   cat "$MAIL_SYNC_SECRET" > "$secrets/archive"
   chown 65534:65534 "$secrets"/*
   chmod 400 "$secrets"/*
   chmod 711 "$secrets"
 
+  account_source "$i"
   log "$address -> $person/$folder (${range[*]:-full})"
   output="$(mktemp)"
   status=0
   docker run --rm --network obento_default -v "$secrets:/secrets:ro" "$IMAPSYNC_IMAGE" imapsync \
-    --host1 imap.gmail.com --port1 993 --ssl1 --user1 "$address" --passfile1 /secrets/gmail \
+    "${SOURCE[@]}" --user1 "$address" --passfile1 /secrets/source \
     --host2 dovecot --port2 31143 --nossl2 --notls2 --user2 "$person*sync" --passfile2 /secrets/archive \
-    --folder "[Gmail]/All Mail" --f1f2 "[Gmail]/All Mail=$folder" \
     --useheader Message-Id --addheader --noresyncflags \
     --nofoldersizes --nofoldersizesatend --nolog --noreleasecheck "${range[@]}" > "$output" 2>&1 || status=$?
   rm -rf "$secrets"

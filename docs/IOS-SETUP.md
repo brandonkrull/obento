@@ -96,7 +96,7 @@ Gmail for everything else.
    password (from whoever runs the server; not your Google password).
 3. Choose **IMAP**. Incoming and outgoing host name: `mail.<your domain>`, user name: your archive name
    (for example `alex`). Leave the outgoing password empty: the archive doesn't send.
-4. **Save**, then turn off **Notes** for that account if it offers it. Each Gmail account is a folder.
+4. **Save**, then turn off **Notes** for that account if it offers it. Each email account is a folder.
 
 Messages there can be read and flagged but not deleted or moved.
 

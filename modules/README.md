@@ -11,7 +11,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `ups` | A UPS on USB: clean shutdown on low battery, power alerts, the portal's battery gauge | |
 | `downloads` | Automatic TV and film downloads: Seerr, Sonarr, Radarr, Prowlarr, SABnzbd (Usenet), and subtitles with Bazarr | `domain` |
 | `pi` | The pi coding agent on the server, with Node.js 22, using your own model server | `PI_URL`, `PI_MODEL` |
-| `mail` | A searchable archive of every Gmail account in the family, kept current every 30 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>` | `domain`, `~/obento/mail-accounts` |
+| `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), kept current every 30 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>` | `domain`, `~/obento/mail-accounts` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`, `ups` and `pi`, plus `domain` and

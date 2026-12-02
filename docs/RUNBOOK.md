@@ -573,7 +573,7 @@ backup, but setting them up again takes the steps above.
 
 ## Mail archive (optional, after step 6)
 
-A copy of every Gmail account in the family on the server, searchable and kept current every 30 minutes. It's an
+A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 30 minutes. It's an
 archive, not a move away from Gmail: everyone keeps using Gmail, and the archive keeps everything, including
 mail later deleted in Gmail. People read it in any mail app (`mail.home.example.com`, IMAP on port 993) or in
 Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything.
@@ -599,15 +599,23 @@ Message-ID instead of downloading them again.
    supported yet.
 3. **Takeout** ([takeout.google.com](https://takeout.google.com)): deselect all, select **Mail** (all mail,
    MBOX format), export once, as `.zip`. Download it onto the pool, into its own folder per account, the same
-   way as the photo Takeout (step 7), and unzip it:
-   `unzip -d /tank/import/takeout-mail/alex-gmail takeout-*.zip`. The file to import is
-   `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by the import).
+   way as the photo Takeout (step 7), and take the mail out of it (the server has Python, not `unzip`):
+
+   ```bash
+   mkdir -p /tank/import/takeout-mail/alex-gmail
+   python3 -I -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract("Takeout/Mail/All mail Including Spam and Trash.mbox", sys.argv[2])' \
+     /tank/import/takeout/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
+   ```
+
+   The file to import is `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by
+   the import). A large mailbox is split over several zips; the `.mbox` is in one of them (Python's
+   `zipfile.ZipFile(...).namelist()` shows which).
 
 **Then on the server:**
 
 1. **Which accounts**: `cd ~/obento && cp mail-accounts.example mail-accounts && chmod 600 mail-accounts`,
-   then one line per Gmail account: the person whose archive it goes into, a folder
-   name, the address and its app password. Like `.env`, this file stays out of git.
+   then one line per account: the person whose archive it goes into, a folder name, the address and its app
+   password (other IMAP accounts: see below). Like `.env`, this file stays out of git.
 2. **Switch it on**: in `~/obento/.env`, add `mail` to `MODULES` (with `domain`) and `MAIL_LOCATION=/tank/mail`,
    then `obento update && obento up && obento restart traefik portal`. `install.sh` creates `tank/mail`.
 3. `sudo obento setup mail`: asks for a password for each person (what they sign in to the archive with; save
@@ -631,6 +639,17 @@ Message-ID instead of downloading them again.
 
 **Adding an account later**: add its line to `~/obento/mail-accounts`, then `obento update && sudo obento setup
 mail`, import its Takeout if it's large, and `sudo /opt/obento/modules/mail/mail-sync.sh --full`.
+
+**Other email accounts (not Gmail)**: any provider with IMAP works with the line
+`<person> <folder> <login> imap=<server> <password>`, for example
+`alex Old alex@example.net imap=mail.example.net the password` (the password is the rest of the line, spaces
+included; the provider's help pages give the IMAP server, and port 993 is assumed unless written as
+`imap=server:port`, when that port must offer STARTTLS). iCloud (`imap.mail.me.com`), Yahoo, AOL and Fastmail
+want an app-specific password from their account settings; Outlook.com and Microsoft 365 don't allow passwords
+for IMAP at all, so they can't be added this way. Every folder is copied except trash, junk and drafts, under
+`<folder>/` (the inbox as `<folder>/INBOX`); a message that moves between folders on the server is kept in both.
+There's no Takeout, so the first sync copies everything over IMAP: add the account in the morning, as it keeps
+the drives busy for a while (after 22:00 the sync only fetches the last 14 days until the next morning).
 
 **When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
 changed): make a new one, put it in `~/obento/mail-accounts`, `obento update`, and run the sync by hand to see

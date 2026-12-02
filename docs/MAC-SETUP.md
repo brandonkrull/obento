@@ -110,7 +110,7 @@ finding old mail, not for sending: you keep using Gmail as usual.
 3. When Mail asks for server details: account type **IMAP**, incoming and outgoing server
    `mail.<your domain>`, user name your archive name (for example `alex`).
 4. Mail checks the account and adds it. If it asks about the outgoing server, leave it: the archive doesn't send.
-5. Each Gmail account is a folder in it. Search works across all of it, old messages included.
+5. Each email account is a folder in it. Search works across all of it, old messages included.
 
 Messages there can be read and flagged but not deleted or moved. In the browser, `https://mail.<your domain>`
 shows the same archive.
