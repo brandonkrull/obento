@@ -267,6 +267,9 @@ Mac (including `ssh tamago`), and [docs/IOS-SETUP.md](docs/IOS-SETUP.md) covers 
 written for family members, not admins. Ad blocking away from home through Tailscale is optional and off by
 default ([RUNBOOK](docs/RUNBOOK.md#ad-blocking-for-the-whole-network), step 5).
 
+[docs/HANDOVER.md](docs/HANDOVER.md) is for the day the person who runs the server can't: what to share with
+another adult now, accounts for new people, lost devices, and getting everything back from the off-site backup.
+
 ## Day to day
 
 Manage the apps with `obento` (it asks for your password, because it runs Docker with `sudo`):
@@ -349,6 +352,7 @@ docs/
   DRIVE-PLAN.md            why the storage is set up this way (incl. the Akita NAS lessons)
   MAC-SETUP.md             a Mac: Tailscale, ssh, and the apps
   IOS-SETUP.md             iPhone and iPad: Tailscale and the apps, for the whole family
+  HANDOVER.md              if the admin is unavailable: shared access, new and lost devices, recovery
 ```
 
 ## Safety notes

@@ -492,7 +492,8 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
    alert. Leave it running overnight: until the first backup finishes, a restart re-reads every file.
 5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`.
 
-**Only now cancel Google One.**
+**Only now cancel Google One.** Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the
+backup can be read and the server kept running without you.
 
 ## Automatic TV and film downloads (optional, after step 6)
 
