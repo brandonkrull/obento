@@ -88,7 +88,7 @@ Immich on the new phone uploads only the photos the server doesn't have yet.
 | OpenCloud (files) | **Admin settings → Users** |
 | Bitwarden (passwords) | `obento signups on` on the server, they create their account, then `obento signups off` |
 | Jellyfin (films and TV) | **Dashboard → Users → +** |
-| Mail archive | A line in `~/obento/mail-accounts` ([RUNBOOK: Mail archive](RUNBOOK.md#mail-archive-optional-after-step-6)) |
+| Mail archive | `sudo obento mail add <name> <their address>` ([RUNBOOK: Mail archive](RUNBOOK.md#mail-archive-optional-after-step-6)) |
 
 **A lost or stolen device.**
 1. Tailscale admin console → **Machines** → that device → **Remove**. It can no longer reach the server.

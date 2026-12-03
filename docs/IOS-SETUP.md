@@ -88,8 +88,8 @@ Either works; try the other if a video won't play.
 
 ### Mail archive (old email, kept)
 
-A copy of your Gmail that stays even when something is deleted in Gmail, for finding old mail. Keep using
-Gmail for everything else.
+A copy of your Gmail (or Proton Mail) that stays even when something is deleted there, for finding old
+mail. Keep using your email as usual for everything else.
 
 1. **Settings → Apps → Mail → Mail Accounts → Add Account → Other → Add Mail Account.**
 2. Name and email: anything (for example "Mail archive" and your Gmail address). Password: your archive

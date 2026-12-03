@@ -1,6 +1,7 @@
-# Email accounts to keep in the mail archive (module mail). Copy to ~/obento/mail-accounts (not in git), fill it
-# in (chmod 600 mail-accounts), then follow docs/RUNBOOK.md "Mail archive" (switch the module on, then
-# 'sudo obento setup mail').
+# Email accounts to keep in the mail archive (module mail), in ~/obento/mail-accounts (not in git, chmod 600).
+# 'sudo obento mail add <person> <address>' writes these lines for you, after checking the password, and does the
+# rest (docs/RUNBOOK.md "Mail archive"). By hand: copy this file there, fill it in, 'obento update', then
+# 'sudo obento setup mail'.
 #
 # One line per Gmail account:  <person> <folder> <Gmail address> <app password>
 #   person        the archive account it goes into (a-z, 0-9, -); one per person, who signs in as this name
@@ -13,8 +14,11 @@
 #   server        the provider's IMAP server (port 993 unless given; another port must offer STARTTLS)
 #   password      the rest of the line, exactly as typed (spaces included). iCloud, Yahoo, AOL and Fastmail want
 #                 an app-specific password; Outlook.com and Microsoft 365 don't allow passwords for IMAP at all.
+#   Proton Mail:  imap=proton-bridge, with the password Proton Mail Bridge shows (module proton; RUNBOOK
+#                 "Proton Mail").
 #
 # alex   Gmail   alex@gmail.com        abcd efgh ijkl mnop
 # alex   Work    alex@example.com      qrst uvwx yzab cdef
 # alex   Old     alex@example.net      imap=mail.example.net   the password
+# alex   Proton  alex@proton.me        imap=proton-bridge      Bridge's password
 # sam    Gmail   sam@gmail.com         ghij klmn opqr stuv

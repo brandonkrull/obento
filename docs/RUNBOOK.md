@@ -602,67 +602,101 @@ Message-ID instead of downloading them again.
    folder name `[Gmail]/All Mail`: an account in another language (where it's called something else) isn't
    supported yet.
 3. **Takeout** ([takeout.google.com](https://takeout.google.com)): deselect all, select **Mail** (all mail,
-   MBOX format), export once, as `.zip`. Download it onto the pool, into its own folder per account, the same
-   way as the photo Takeout (step 7), and take the mail out of it (the server has Python, not `unzip`):
-
-   ```bash
-   mkdir -p /tank/import/takeout-mail/alex-gmail
-   python3 -I -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract("Takeout/Mail/All mail Including Spam and Trash.mbox", sys.argv[2])' \
-     /tank/import/takeout/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
-   ```
-
-   The file to import is `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by
-   the import). A large mailbox is split over several zips; the `.mbox` is in one of them (Python's
-   `zipfile.ZipFile(...).namelist()` shows which).
+   MBOX format), export once, as `.zip`. Download it onto the pool the same way as the photo Takeout (step 7),
+   into the account's own folder, named `<person>-<folder>` in lower case: `/tank/import/takeout-mail/alex-gmail`
+   for alex's folder Gmail. Put the zip there as it is; `obento mail add` takes the mail out of it. A large
+   mailbox is split over several zips: put them all there (or only the one holding
+   `Takeout/Mail/All mail Including Spam and Trash.mbox`). Spam and trash are left out by the import.
 
 **Then on the server:**
 
-1. **Which accounts**: `cd ~/obento && cp mail-accounts.example mail-accounts && chmod 600 mail-accounts`,
-   then one line per account: the person whose archive it goes into, a folder name, the address and its app
-   password (other IMAP accounts: see below). Like `.env`, this file stays out of git.
-2. **Switch it on**: in `~/obento/.env`, add `mail` to `MODULES` (with `domain`) and `MAIL_LOCATION=/tank/mail`,
+1. **Switch it on**: in `~/obento/.env`, add `mail` to `MODULES` (with `domain`) and `MAIL_LOCATION=/tank/mail`,
    then `obento update && obento up && obento restart traefik portal`. `install.sh` creates `tank/mail`.
-3. `sudo obento setup mail`: asks for a password for each person (what they sign in to the archive with; save
-   it in Vaultwarden) and creates their folders. Safe to re-run; `sudo obento setup mail --password alex`
-   chooses a new password for someone.
-4. **Import each account's Takeout**, in a tmux window (a large mailbox takes an hour or more; run it again
-   after an interruption, it skips what's there):
+2. **Each account**, in a tmux window (a large mailbox takes an hour or more):
 
    ```bash
-   sudo python3 -I /opt/obento/modules/mail/mail-import.py alex Gmail \
-     "/tank/import/takeout-mail/alex-gmail/Takeout/Mail/All mail Including Spam and Trash.mbox"
+   sudo obento mail add alex alex@gmail.com
    ```
 
-5. **First sync**, which copies everything newer than the Takeout and compares the rest:
-   `sudo /opt/obento/modules/mail/mail-sync.sh --full`. After that the timer keeps it current
-   (`journalctl -u obento-mailsync` shows each run; an account that hasn't synced for a day sends an alert).
-6. **Check**: `sudo docker exec dovecot doveadm mailbox status -u alex messages '*'` gives each folder's count,
-   which should be close to the account's message count in Gmail (Takeout also has chats, which Gmail's All Mail
-   folder doesn't). Search for an old message by a word in its text, and open one with an attachment.
-7. **Devices**: [MAC-SETUP.md](MAC-SETUP.md#mail-archive) and [IOS-SETUP.md](IOS-SETUP.md) "Mail archive".
+   It asks for the app password (it isn't shown as you type) and signs in to Gmail with it before changing
+   anything. Then it adds the account's line to `~/obento/mail-accounts` (created if needed, `chmod 600`, out of
+   git like `.env`), asks for a password for the person if they're new (what they sign in to the archive with,
+   as `alex`; save it in Vaultwarden), creates the folder (`Gmail`; another name with `--folder`), imports the
+   Takeout, runs the first sync for that account (everything newer than the Takeout; the rest is compared), and
+   prints what to enter on the person's phone. While it works, the 30-minute sync leaves that account alone.
+   It stops before changing anything when it finds no Takeout; `--no-takeout` downloads the whole mailbox over
+   IMAP instead (fine for a small one: Gmail allows about 2.5 GB a day). Safe to run again: an account already
+   in the list isn't added twice, and an import or first sync that finished isn't repeated; an interrupted one
+   carries on. `--mbox <file>` names a Takeout kept somewhere else; `sudo obento mail help` lists the options.
+3. **Check**: `sudo obento mail list` shows each account, its message count and when it last synced; the count
+   should be close to the account's message count in Gmail (Takeout also has chats, which Gmail's All Mail
+   folder doesn't). Search for an old message by a word in its text, and open one with an attachment. After
+   that the timer keeps it current (`journalctl -u obento-mailsync` shows each run; an account that hasn't
+   synced for a day sends an alert).
+4. **Devices**: [MAC-SETUP.md](MAC-SETUP.md#mail-archive) and [IOS-SETUP.md](IOS-SETUP.md) "Mail archive".
 
-**Adding an account later**: add its line to `~/obento/mail-accounts`, then `obento update && sudo obento setup
-mail`, import its Takeout if it's large, and `sudo /opt/obento/modules/mail/mail-sync.sh --full`.
+`sudo obento setup mail --password alex` chooses a new archive password for someone.
 
-**Other email accounts (not Gmail)**: any provider with IMAP works with the line
-`<person> <folder> <login> imap=<server> <password>`, for example
-`alex Old alex@example.net imap=mail.example.net the password` (the password is the rest of the line, spaces
-included; the provider's help pages give the IMAP server, and port 993 is assumed unless written as
-`imap=server:port`, when that port must offer STARTTLS). iCloud (`imap.mail.me.com`), Yahoo, AOL and Fastmail
-want an app-specific password from their account settings; Outlook.com and Microsoft 365 don't allow passwords
-for IMAP at all, so they can't be added this way. Every folder is copied except trash, junk and drafts, under
-`<folder>/` (the inbox as `<folder>/INBOX`); a message that moves between folders on the server is kept in both.
-There's no Takeout, so the first sync copies everything over IMAP: add the account in the morning, as it keeps
-the drives busy for a while (after 22:00 the sync only fetches the last 14 days until the next morning).
+**By hand** (what `obento mail add` does, for accounts added before it existed): one line per account in
+`~/obento/mail-accounts` (see `mail-accounts.example`), `obento update && sudo obento setup mail`, then the
+import, `sudo python3 -I /opt/obento/modules/mail/mail-import.py alex Gmail "<the .mbox>"`, and the first sync,
+`sudo /opt/obento/modules/mail/mail-sync.sh --full` (or `--account alex/Gmail --full` for one account).
+
+**Other email accounts (not Gmail)**: any provider with IMAP works:
+
+```bash
+sudo obento mail add alex alex@example.net --imap mail.example.net
+```
+
+The provider's help pages give the IMAP server; port 993 is assumed unless written as `server:port`, when that
+port must offer STARTTLS. `--login` gives the sign-in name when it isn't the address, and the folder is named
+after the domain (`Example`) unless `--folder` says otherwise. In `mail-accounts` this is the line
+`<person> <folder> <login> imap=<server> <password>` (the password is the rest of the line, spaces included).
+iCloud (`imap.mail.me.com`), Yahoo, AOL and Fastmail want an app-specific password from their account settings;
+Outlook.com and Microsoft 365 don't allow passwords for IMAP at all, so they can't be added this way. Every
+folder is copied except trash, junk and drafts, under `<folder>/` (the inbox as `<folder>/INBOX`); a message
+that moves between folders on the server is kept in both. There's no Takeout, so the first sync copies
+everything over IMAP: add the account in the morning, as it keeps the drives busy for a while.
 
 **When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
-changed): make a new one, put it in `~/obento/mail-accounts`, `obento update`, and run the sync by hand to see
-it work. `journalctl -u obento-mailsync` shows imapsync's own explanation.
+changed): make a new one, put it in `~/obento/mail-accounts` in place of the old one, `obento update`, and run
+the sync by hand to see it work (`sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail`).
+`journalctl -u obento-mailsync` shows imapsync's own explanation.
 
 Mail lives in `/tank/mail/<person>/mail/<folder>/cur` (plain files, readable without Dovecot); the search index
 next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes) and
 `/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
+
+## Proton Mail (optional, with the mail archive)
+
+For a family whose email moved to Proton Mail: the archive keeps copying it from Proton, the way it copies
+Gmail. Proton's mail is encrypted, so ordinary mail apps can't read it; **Proton Mail Bridge** (Proton's own
+program, which needs a paid Proton plan) signs in to Proton on the server and offers the mailbox over IMAP to
+the sync only: it has no address and no open port. It runs as the app `proton-bridge`, built on the server by
+`obento up` from Proton's own Linux package (checked against the checksum Proton publishes; see
+`modules/proton/Dockerfile`).
+
+1. **Switch it on**: add `proton` to `MODULES` (it needs `mail`), then `obento update && obento up`. The first
+   `obento up` builds Bridge, which takes a few minutes.
+2. **Sign in, once, with the account's owner at the keyboard**: `sudo obento setup proton`. It pauses Bridge and
+   opens Bridge's own command line: `login`, then their Proton address, password and two-factor code (and the
+   mailbox password, for accounts with a second one). Then `info` shows the IMAP **Username** and **Password**
+   for this account: note the password (it's Bridge's own, not the Proton password), then `exit`. Bridge then
+   downloads and decrypts the mailbox into its own copy (`/srv/proton-bridge`), which takes a while for a large
+   one; the archive sees the mail as Bridge gets it.
+3. **Add the account**: `sudo obento mail add alex alex@proton.me --imap proton-bridge`, with Bridge's password.
+   It goes into the folder `Proton`, with Proton's folders under it (`Proton/INBOX`, `Proton/Sent`,
+   `Proton/Archive`, `Proton/Folders/...`). Proton's labels, Starred and All Mail only repeat messages that are
+   already in a folder, so they're left out, like trash, spam and drafts.
+
+Mail moved into Proton with Proton's import (Easy Switch) shows up in the `Proton` folder too, next to its
+copy in `Gmail`: nothing is lost, and search finds both. Bridge needs updating every few months, as Proton
+stops accepting very old versions: the Dockerfile's first lines say how. If Proton signs Bridge out (a changed
+Proton password, for example), the sync alerts after a day; run `sudo obento setup proton` again, `login`, and
+check `info`: if Bridge's password for the account changed, put the new one in `~/obento/mail-accounts` and
+`obento update`. `/srv/proton-bridge` holds Bridge's sign-in and is deliberately not in the off-site backup:
+after a rebuild, sign in again the same way (the archive itself is in the backup).
 
 ## Routine (automatic)
 

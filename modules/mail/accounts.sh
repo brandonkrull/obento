@@ -6,8 +6,19 @@
 MAIL_ACCOUNTS="${MAIL_ACCOUNTS:-/etc/obento/mail-accounts}"
 # The sync login's password (plain, root only); its hash is in Dovecot's masters file.
 MAIL_SYNC_SECRET="${MAIL_SYNC_SECRET:-/etc/obento/mail-sync.secret}"
+# What the sync knows about each account (<person>-<folder>.ok, .full, .imported; .lock while it syncs).
+MAIL_SYNC_STATE="${MAIL_SYNC_STATE:-/var/lib/obento/mail-sync}"
+IMAPSYNC_IMAGE=gilleslamiral/imapsync:2.326
 # Folders not copied from other IMAP servers (Gmail's All Mail already leaves them out).
 SKIP_FOLDERS='(?i)(^|[./])(trash|bin|deleted|deleted items|deleted messages|junk|junk e-?mail|spam|bulk|bulk mail|drafts?)$'
+# Proton Mail Bridge (module proton): its app name inside Docker's network, where it answers IMAP on 143.
+PROTON_BRIDGE=proton-bridge
+# Bridge's folders that only repeat messages kept in a real folder: labels, Starred and All Mail.
+PROTON_SKIP_FOLDERS='^(All Mail|Starred|Labels)($|/)'
+
+valid_person() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; }
+valid_folder() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != INBOX ]]; }
+valid_server() { [[ "$1" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; }
 
 read_accounts() {
   ACCOUNT_PERSON=() ACCOUNT_FOLDER=() ACCOUNT_ADDRESS=() ACCOUNT_SERVER=() ACCOUNT_PASSWORD=()
@@ -21,13 +32,13 @@ read_accounts() {
       # Another IMAP server: its password is the rest of the line, kept as typed.
       read -r server password <<< "$password"
       server="${server#imap=}"
-      [[ "$server" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "mail-accounts line $n: '$server' isn't a server name (imap=host or imap=host:port)."
+      valid_server "$server" || die "mail-accounts line $n: '$server' isn't a server name (imap=host or imap=host:port)."
     else
       password="${password// /}"   # Gmail shows app passwords in groups of four
       [[ "$address" == ?*@?* ]] || die "mail-accounts line $n: '$address' isn't an email address."
     fi
-    [[ "$person" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "mail-accounts line $n: person '$person' may only use a-z, 0-9 and -."
-    [[ "$folder" =~ ^[A-Za-z0-9._-]+$ && "$folder" != INBOX ]] || die "mail-accounts line $n: folder '$folder' may only use letters, digits, . _ - (and not INBOX)."
+    valid_person "$person" || die "mail-accounts line $n: person '$person' may only use a-z, 0-9 and -."
+    valid_folder "$folder" || die "mail-accounts line $n: folder '$folder' may only use letters, digits, . _ - (and not INBOX)."
     [[ -n "$address" ]] || die "mail-accounts line $n: no address."
     [[ -n "$password" ]] || die "mail-accounts line $n: no password for $address."
     [[ "$seen" != *" $person/$folder "* ]] || die "mail-accounts line $n: $person already has a folder $folder."
@@ -38,23 +49,60 @@ read_accounts() {
   (( ${#ACCOUNT_PERSON[@]} )) || die "$MAIL_ACCOUNTS lists no accounts."
 }
 
+# imap_server <server> <1|2>: imapsync's options to reach a server as its host1 or host2 (fills CONNECT).
+#   Empty server: Gmail. Otherwise host or host:port, 993 unless given: 993 is IMAP over TLS; any other port
+#   must offer STARTTLS, so the password never travels in the clear. Proton Mail Bridge answers on 143 with
+#   STARTTLS and a certificate of its own (imapsync doesn't check certificates unless told to).
+imap_server() {
+  local server="$1" n="$2" host port=993
+  if [[ -z "$server" ]]; then
+    CONNECT=("--host$n" imap.gmail.com "--port$n" 993 "--ssl$n")
+    return
+  fi
+  host="${server%:*}"
+  [[ "$host" == "$PROTON_BRIDGE" ]] && port=143
+  [[ "$server" == *:* ]] && port="${server##*:}"
+  CONNECT=("--host$n" "$host" "--port$n" "$port")
+  if [[ "$port" == 993 ]]; then CONNECT+=("--ssl$n"); else CONNECT+=("--tls$n"); fi
+}
+
 # account_source <index>: imapsync's options for where account <index> is copied from (fills SOURCE).
 #   Gmail: only All Mail, into the account's folder (every label is a folder in Gmail's IMAP, so All Mail
 #          holds each message once).
-#   other: every folder except trash, junk and drafts, under the account's folder.
+#   other: every folder except trash, junk and drafts, under the account's folder (from Proton Mail Bridge
+#          also not its labels, Starred and All Mail, which repeat messages kept in a real folder).
 account_source() {
-  local folder="${ACCOUNT_FOLDER[$1]}" server="${ACCOUNT_SERVER[$1]}" host port
+  local folder="${ACCOUNT_FOLDER[$1]}" server="${ACCOUNT_SERVER[$1]}"
+  imap_server "$server" 1
+  SOURCE=("${CONNECT[@]}")
   if [[ -z "$server" ]]; then
-    SOURCE=(--host1 imap.gmail.com --port1 993 --ssl1
-            --folder "[Gmail]/All Mail" --f1f2 "[Gmail]/All Mail=$folder")
+    SOURCE+=(--folder "[Gmail]/All Mail" --f1f2 "[Gmail]/All Mail=$folder")
     return
   fi
-  host="${server%:*}" port=993
-  [[ "$server" == *:* ]] && port="${server##*:}"
-  SOURCE=(--host1 "$host" --port1 "$port")
-  # 993 is IMAP over TLS; any other port must offer STARTTLS, so the password never travels in the clear.
-  if [[ "$port" == 993 ]]; then SOURCE+=(--ssl1); else SOURCE+=(--tls1); fi
   SOURCE+=(--subfolder2 "$folder" --exclude "$SKIP_FOLDERS")
+  if [[ "${server%:*}" == "$PROTON_BRIDGE" ]]; then SOURCE+=(--exclude "$PROTON_SKIP_FOLDERS"); fi
+}
+
+# imap_login_test <server> <login> <password>: signs in to an email account and out again, the way the sync
+# does (same imapsync, same network), without copying anything. Prints the server's answer when it fails.
+imap_login_test() {
+  local secrets status=0 output one
+  imap_server "$1" 1
+  one=("${CONNECT[@]}")
+  imap_server "$1" 2
+  secrets="$(mktemp -d)"
+  printf '%s' "$3" > "$secrets/password"
+  chown 65534:65534 "$secrets/password"
+  chmod 400 "$secrets/password"
+  chmod 711 "$secrets"
+  output="$(docker run --rm --network obento_default -v "$secrets:/secrets:ro" "$IMAPSYNC_IMAGE" imapsync \
+    "${one[@]}" --user1 "$2" --passfile1 /secrets/password \
+    "${CONNECT[@]}" --user2 "$2" --passfile2 /secrets/password \
+    --justlogin --nolog --noreleasecheck 2>&1)" || status=$?
+  rm -rf "$secrets"
+  (( status == 0 )) && return 0
+  grep -E '^(Err 1/|Failure)' <<< "$output" | head -3 >&2 || true
+  return 1
 }
 
 # The people in the list, once each.

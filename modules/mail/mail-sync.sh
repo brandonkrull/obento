@@ -3,6 +3,7 @@
 # obento-mailsync.timer every 30 minutes; by hand:
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
+#   sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail [--full]   # only that account
 #
 # From Gmail only "All Mail" is copied: in IMAP every Gmail label is a folder, so it holds each message once
 # (without Spam and Trash); from other servers every folder but trash, junk and drafts (accounts.sh,
@@ -13,14 +14,30 @@ source "$(dirname "$(readlink -f "$0")")/accounts.sh"
 require_root
 load_env
 
+FULL="" ONLY=""
+while (( $# )); do
+  case "$1" in
+    --full)    FULL=1 ;;
+    --account) ONLY="${2:?--account <person>/<folder>}"; shift ;;
+    *)         die "Usage: mail-sync.sh [--full] [--account <person>/<folder>]" ;;
+  esac
+  shift
+done
+
 # Turned off: the timer stays until removed by hand (modules/README.md), so do nothing.
 grep -qx mail /opt/obento/modules.on 2>/dev/null || exit 0
 docker ps --format '{{.Names}}' | grep -qx dovecot || die "Dovecot isn't running ('obento up')."
 [[ -s "$MAIL_SYNC_SECRET" ]] || die "No sync login yet: run 'sudo obento setup mail'."
 read_accounts
+if [[ -n "$ONLY" ]]; then
+  found=""
+  for i in "${!ACCOUNT_PERSON[@]}"; do
+    if [[ "${ACCOUNT_PERSON[$i]}/${ACCOUNT_FOLDER[$i]}" == "$ONLY" ]]; then found=1; fi
+  done
+  [[ -n "$found" ]] || die "No account $ONLY in $MAIL_ACCOUNTS ('obento mail list' shows them)."
+fi
 
-IMAPSYNC_IMAGE=gilleslamiral/imapsync:2.326
-STATE=/var/lib/obento/mail-sync
+STATE="$MAIL_SYNC_STATE"
 install -d -m 700 "$STATE"
 DAY=86400
 now="$(date +%s)"
@@ -30,13 +47,23 @@ failed=0
 for i in "${!ACCOUNT_PERSON[@]}"; do
   person="${ACCOUNT_PERSON[$i]}" folder="${ACCOUNT_FOLDER[$i]}" address="${ACCOUNT_ADDRESS[$i]}"
   key="$person-$folder"
+  [[ -z "$ONLY" || "$ONLY" == "$person/$folder" ]] || continue
   [[ -f "$STATE/$key.since" ]] || touch "$STATE/$key.since"
+
+  # One sync per account at a time: skip it while another run (or 'obento mail add', still importing its
+  # Takeout) has it. MAIL_SYNC_LOCKED names the account a caller already holds the lock for.
+  exec {lock}>"$STATE/$key.lock"
+  if [[ "${MAIL_SYNC_LOCKED:-}" != "$key" ]] && ! flock -n "$lock"; then
+    log "$address -> $person/$folder: busy (another sync or an import), skipped"
+    exec {lock}>&-
+    continue
+  fi
 
   # Recent messages every time (a cheap search); everything weekly, to catch what came in during an outage.
   # The weekly one starts only between 09:00 and 21:59: it keeps the hard drives busy for a while.
   range=(--maxage 14)
   hour=$((10#$(date +%H)))
-  if [[ "${1:-}" == --full ]] || (( $(age "$STATE/$key.full") > 7 * DAY && hour >= 9 && hour < 22 )); then range=(); fi
+  if [[ -n "$FULL" ]] || (( $(age "$STATE/$key.full") > 7 * DAY && hour >= 9 && hour < 22 )); then range=(); fi
 
   # The passwords reach imapsync as files (not on its command line), readable only by its user (nobody).
   secrets="$(mktemp -d)"
@@ -60,6 +87,7 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   grep -E '^(Messages transferred|Messages skipped|Detected [0-9]+ errors)' "$output" || true
   (( status == 0 )) || grep -E '^(Err [0-9]|Failure|Exiting)' "$output" | head -20 || true
   rm -f "$output"
+  exec {lock}>&-
 
   if (( status == 0 )); then
     touch "$STATE/$key.ok"

@@ -1,0 +1,20 @@
+# Proton Mail Bridge (module proton; see modules/README.md). obento adds this file to compose/docker-compose.yml
+# when the module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Proton Mail Bridge (optional)
+  # For families whose email moved to Proton: Bridge signs in to Proton and offers the mailbox over IMAP, so
+  # the mail archive's sync keeps copying it (a mail-accounts line with imap=proton-bridge). It has no published
+  # ports: only the apps on Docker's network for these apps (the sync) reach it. Signing in to Proton is done
+  # once by the account's owner with 'sudo obento setup proton'. RUNBOOK "Proton Mail".
+  proton-bridge:
+    container_name: proton-bridge
+    # Built here from Proton's own package (modules/proton/Dockerfile); the tag is the Bridge version.
+    image: obento-proton-bridge:3.27.2
+    build: ../modules/proton
+    pull_policy: never
+    volumes:
+      # Its sign-in (encrypted, with the key that opens it), settings and a local copy of the mailbox.
+      - ${SSD_DATA}/proton-bridge:/root
+    environment:
+      TZ: ${TZ}
+    restart: always
