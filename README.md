@@ -114,7 +114,9 @@ you already use for other things. It runs as root and:
 - **Copies the repo** to `/opt/obento` and the settings to `/etc/obento/.env` (readable only by root), and
   links the `obento` command into `/usr/local/bin`.
 - **Adds systemd timers and alerts**: drive health (smartd), ZFS events (ZED), scrubs, capacity checks, a
-  weekly report and cleanup, backups once you set them up, and clean app shutdown.
+  weekly report and cleanup, a health check every 15 minutes (an alert when the off-site backup falls behind,
+  and an optional heartbeat to a monitoring service), backups and a quarterly restore test once you set them
+  up, and clean app shutdown.
 - **Publishes the apps on your tailnet** with `tailscale serve`, or through Traefik with the `domain` module.
   Given a one-time auth key (`TAILSCALE_AUTHKEY`), it joins the tailnet first, then deletes the key.
 
@@ -295,6 +297,7 @@ obento up [app...]        # start apps, or apply changes
 obento stop [app...]      # stop apps;  obento down stops and removes all of them (data is kept)
 obento restart [app...]
 obento status
+obento check              # is everything OK? apps, drives, backup, alerts, network (sudo for every check)
 obento logs -f [app...]
 obento upgrade [app...]   # download newer app versions, restart what changed
 obento version            # the obento commit and exact app versions running
@@ -362,7 +365,8 @@ modules/                   the optional parts, one folder each (README.md: what 
   share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
   support/                 the support account: support.sh (obento support), session recording, tailnet policy template
 scripts/
-  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|version|modules|setup|...
+  obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|...
+  check.sh                 obento check: read-only health checks, one pass/fail line each
   takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
   drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
   access.sh                obento access: the list of temporary access opened for a migration, and closing it
@@ -378,6 +382,8 @@ scripts/
   migration-report.py      the family's verification report: photos, files and mail, Google vs home (HTML)
   sharing-report.py        what a Google Drive shares and what's shared with it, for keep/move/drop
   b2-setup.sh              on your computer: a B2 bucket and a server key that can't delete backups
+  restore-test.sh          quarterly: restore a sample from B2, compare with the server, report to the family
+  heartbeat.sh             every 15 min: the checks, a backup-age alert, the HEARTBEAT_URL ping
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
   health-report.sh         weekly SMART + per-drive latency report
@@ -388,7 +394,7 @@ household/                 for installing it for a family (run on the operator's
   intake.example.toml      the intake form, with a made-up family
   password-import.sh       on the family's Mac: passwords into Bitwarden, export files destroyed
 config/
-  systemd/                 timers: backup, verify, capacity, scrub, health, maintenance; clean app shutdown
+  systemd/                 timers: backup, verify, restore test, capacity, scrub, health, heartbeat, maintenance; clean app shutdown
   smartd.conf  sanoid.conf  52obento-unattended  docker-daemon.json  sshd-hardening.conf
   autoinstall-user-data.yaml  the unattended install, filled in by scripts/make-autoinstall.sh
 docs/

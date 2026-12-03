@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Every 15 minutes (obento-heartbeat.timer): run the checks of 'obento check', then
+#  - alert once when the off-site backup is out of date (again only after a newer backup has succeeded), and
+#  - with HEARTBEAT_URL set (a Healthchecks.io-style ping URL), ping it when no check failed, or ping
+#    HEARTBEAT_URL/fail with what failed. The ping service alerts the operator when the pings stop, so a server
+#    that is off or offline is noticed too, and shows every server's last ping on one status page.
+# Without HEARTBEAT_URL nothing leaves the server except that backup alert.
+source "$(dirname "$(readlink -f "$0")")/check.sh"
+require_root
+
+CHECK_QUIET=1 run_checks
+echo "$CHECK_SUMMARY"
+grep -E '^(FAIL|warn)' <<<"$CHECK_REPORT"
+
+install -d -m 755 "$OBENTO_STATE"
+
+# The backup alert, once per stale backup: the mark holds the time of the last good backup it was about.
+mark="$OBENTO_STATE/backup-age-alerted"
+case "${CHECK_STATUS[Backup]:-skip}" in
+  ok) rm -f "$mark" ;;
+  fail)
+    if [[ "$(cat "$mark" 2>/dev/null)" != "${BACKUP_LAST:-none}" ]]; then
+      notify high "Backup is out of date" \
+        "${CHECK_DETAIL[Backup]^}. Photos and files on the server are fine, but the copy away from home is falling behind. This alert isn't repeated until a backup succeeds."
+      printf '%s\n' "${BACKUP_LAST:-none}" > "$mark"
+    fi ;;
+esac
+
+[[ -n "${HEARTBEAT_URL:-}" ]] || exit 0
+url="${HEARTBEAT_URL%/}"
+(( FAILS )) && url+=/fail
+# Only what needs attention goes to the ping service, not the full report.
+body="$(hostname): $CHECK_SUMMARY"$'\n'"$(grep -E '^(FAIL|warn)' <<<"$CHECK_REPORT")"
+code="$(curl -sS -m 20 --retry 3 -o /dev/null -w '%{http_code}' --data-binary "$body" "$url" 2>/dev/null)" || true
+printf '%s %s\n' "$(date +%s)" "${code:-000}" > "$OBENTO_STATE/heartbeat"
+# Never log the URL itself: anyone who has it can ping it.
+[[ "$code" == 2* ]] || logger -t obento "heartbeat ping failed (HTTP ${code:-000})"
+exit 0

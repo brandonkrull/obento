@@ -5,6 +5,8 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${ENV_FILE:-/etc/obento/.env}"
 [[ -f "$ENV_FILE" ]] || ENV_FILE="$REPO_DIR/.env"
+# What the jobs remember between runs: the last good backup, the heartbeat's last ping, alerts already sent.
+OBENTO_STATE="${OBENTO_STATE:-/var/lib/obento}"
 
 load_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
@@ -28,8 +30,9 @@ notify() {
   [[ -n "${NTFY_TOPIC:-}" ]] || return 0
   local auth=() email=()
   [[ -n "${NTFY_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
-  # Email only what needs action, to stay within ntfy's daily email limit.
-  [[ -n "${NTFY_EMAIL:-}" && "$prio" =~ ^(high|urgent)$ ]] && email=(-H "Email: $NTFY_EMAIL")
+  # Email only what needs action, to stay within ntfy's daily email limit (and reports that ask for it with
+  # NOTIFY_EMAIL=always, like the quarterly restore test).
+  [[ -n "${NTFY_EMAIL:-}" && ( "$prio" =~ ^(high|urgent)$ || "${NOTIFY_EMAIL:-}" == always ) ]] && email=(-H "Email: $NTFY_EMAIL")
   # Never fail the caller, but log why ntfy refused (e.g. email needs an account) instead of hiding it.
   # Without an answer at all (no network yet: smartd's alerts at boot come before Wi-Fi is up), try again
   # for up to two minutes.

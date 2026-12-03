@@ -1,0 +1,9 @@
+[Unit]
+Description=Health check every 15 minutes (timer)
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Quarterly restore test (timer)
+
+[Timer]
+# The 20th of January, April, July and October in the morning: daytime, and clear of the scrub (first week), the
+# read-back check (the 15th) and the daily backup (1:30 pm).
+OnCalendar=*-01,04,07,10-20 10:30
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

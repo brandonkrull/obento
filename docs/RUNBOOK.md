@@ -52,6 +52,7 @@ network:
   wifis:
     wlp131s0:
       dhcp4: true
+      dhcp-identifier: mac
       access-points:
         "YOUR_NETWORK_NAME":
           password: "YOUR_WIFI_PASSWORD"
@@ -105,6 +106,10 @@ ping -c 3 ubuntu.com
 Without a cable run, skip this and stay on Wi-Fi; everything else works the same. To switch an existing
 server later, follow "Moving the server from Wi-Fi to Ethernet" near the end: its address and the home
 network's DNS need moving too. To bring Wi-Fi back: `sudo mv /root/02-wifi.yaml /etc/netplan/ && sudo netplan apply`.
+
+`dhcp-identifier: mac` makes the server ask for its address by its network port's MAC address, which is how the
+router's address reservation (below) recognises it. Without it, Ubuntu identifies itself differently, and Google
+and Nest Wifi can hand out another address despite the reservation. `sudo obento check` warns when it's missing.
 
 SSH from your Mac, then reserve the server's address in your router (Google Home app) so it doesn't change.
 Reservations follow the network port, so make it after the switch to Ethernet:
@@ -255,6 +260,7 @@ and `docs/IOS-SETUP.md` (iPhone and iPad, for the whole family).
 ```bash
 obento up        # starts every app (asks for your password); 'obento help' lists the other commands
 obento status
+sudo obento check   # one line per check (apps, drives, alerts, network); a failed one says what to do
 ```
 
 Where to find them (on any device signed into Tailscale; at home you can also use the server's LAN IP):
@@ -313,9 +319,12 @@ link). Takeout's email says how many files the export has; keep the number for s
 4. Whole home network, in the Google Home app (Google/Nest Wifi; search the app's settings for "DNS" if the
    menus have moved):
    1. Reserve the server's address so it never changes: **Devices → Wi-Fi → Settings (gear) → Advanced
-      networking → DHCP IP reservations → +** → pick the server → its current LAN IP → **Save**.
+      networking → DHCP IP reservations → +** → pick the server → its current LAN IP → **Save**. Put the same
+      address in `~/obento/.env` as `LAN_IP=` and run `sudo ./install.sh`: `obento check` (and the heartbeat,
+      see "Health check and heartbeat") then fails if the server ever comes up on another address.
    2. **Same Advanced networking → DNS → Custom** → **Primary server**: the server's LAN IP. Leave
-      **Secondary** empty (devices would sometimes use it and skip blocking) → **Save**.
+      **Secondary** empty (devices would sometimes use it and skip blocking) → **Save**. "If the server is
+      down" below explains the trade-off.
    3. Devices pick it up within minutes (toggle Wi-Fi to hurry one). Check AdGuard's **Query log** while browsing.
    Google Wifi answers its devices' DNS itself and forwards to AdGuard, so the query log may show every request
    as coming from the router; blocking still covers every device. If the server is down,
@@ -326,6 +335,19 @@ link). Takeout's email says how many files the export has; keep the number for s
    override off disables it again; the nameserver entry can stay.
 
 If ads still get through, **Query log** shows which device asked for what (often a device using the router's IPv6 DNS).
+
+**If the server is down** (or comes back on another address), every device at home loses DNS: the internet
+seems broken although it isn't. Choose per household:
+
+- **Blocking first** (the default above): Secondary stays empty. While the server is down there are no websites
+  at home, until it's back or someone sets the router's DNS to **Automatic**; put that on the household's
+  emergency sheet (HANDOVER.md). `LAN_IP` and the heartbeat make sure an outage or a moved address is noticed.
+- **Internet first**: set **Secondary** to a public resolver such as `1.1.1.1`. Websites keep working while the
+  server is down, but devices also use the secondary now and then while it's up, so some ads get through and
+  the query log misses those requests. Routers differ in how often they use it.
+
+With the secondary, your own web addresses (below) sometimes get their public answer instead of AdGuard's
+rewrite: the Tailscale address, which works on devices with Tailscale on.
 
 If the dashboard doesn't load after the wizard (it picked port 80):
 
@@ -588,12 +610,14 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
 1. Backblaze: create a **private** bucket + an application key limited to that bucket. Fill the restic vars in `.env`.
    Better: let `scripts/b2-setup.sh` make both, with a key that can't delete backups (below).
 2. Save `RESTIC_PASSWORD` in Vaultwarden **and** on paper in a drawer.
-3. `sudo ./install.sh && sudo /opt/obento/scripts/backup.sh --init`
+3. `sudo ./install.sh && sudo /opt/obento/scripts/backup.sh --init` (turns on the daily backup, the monthly
+   read-back check and the [quarterly restore test](#quarterly-restore-test))
 4. First run: `sudo systemctl start --no-block obento-backup` (without `--no-block` the command waits until the
    backup is done). It uploads photos, files, mail and the vault (not films/TV or the Takeout zips): hundreds of GB,
    a day or more on home upload speeds. Follow it with `journalctl -u obento-backup -f`; it ends with a "Backup OK"
    alert. Leave it running overnight: until the first backup finishes, a restart re-reads every file.
-5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`.
+5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`, then `sudo /opt/obento/scripts/restore-test.sh`
+   (the first restore test; the family gets its report).
 
 **Only now cancel Google One**, and only after the family has signed the verification report (next section).
 Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the backup can be read and the server
@@ -1079,6 +1103,8 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | Mail archive sync (module mail) | every 30 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
+| Restore test: a sample of photos, the photo database, passwords, files and mail from B2 | quarterly, the 20th of Jan/Apr/Jul/Oct at 10:30 am | report either way (email too) |
+| Health check (`obento check`) and heartbeat | every 15 minutes | once when the backup is older than 2 days; heartbeat to `HEARTBEAT_URL` |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |
 | Support access runs out (module support) | checked every minute | "Support access off" |
 | Updates: Ubuntu, Docker, Tailscale, Node.js (not the kernel) | nightly, ~6 am | — (log: `/var/log/unattended-upgrades/`) |
@@ -1096,12 +1122,64 @@ Some apps schedule heavy work at night by default; move it to the daytime in eac
   "Extract Chapter Images" to a daytime hour.
 - **SABnzbd** (module downloads): Config → Scheduling: "Pause" at 22:00 and "Resume" at 08:00.
 
+## Health check and heartbeat
+
+`obento check` answers "is everything all right?" in one go, with one line per check: the apps run and answer
+on their ports, AdGuard answers DNS, the pool is ONLINE, the monthly scrub and the daily drive self-tests are
+recent, there's disk space, the last off-site backup is recent, alerts are set up, the UPS reads (module `ups`),
+your own web addresses lead here with a valid certificate (module `domain`), and the server is on its usual LAN
+address (`LAN_IP`), which AdGuard's rewrites point at, asking for it by MAC (`dhcp-identifier: mac`). It changes
+nothing and exits with status 1 when a check fails, so it works as the acceptance test after an install too.
+
+```bash
+obento check                          # what your user can see; the rest is listed as skipped
+sudo obento check                     # every check
+sudo obento check --send-test-alert   # also send one test alert (it reaches everyone's phones)
+```
+
+Every 15 minutes `obento-heartbeat.timer` runs the same checks as root. When the last good backup is more than
+2 days old (`BACKUP_MAX_AGE_DAYS`) and none is running, it alerts once (high, so by email too with
+`NTFY_EMAIL`), and again only after a newer backup has succeeded and fallen behind too. A server without the
+off-site backup set up gets no such alert.
+
+**Heartbeat (optional, for whoever looks after the server).** A server that is off, offline or frozen sends no
+alerts at all. With a ping URL in `HEARTBEAT_URL`, the timer pings it every 15 minutes when no check failed,
+and pings `<HEARTBEAT_URL>/fail` with the failed checks when one did; the service alerts you when the pings stop
+or fail, and shows all your servers on one status page. Only the summary and the failed or warning lines are
+sent, never the full report. Without `HEARTBEAT_URL` nothing is sent anywhere.
+
+1. At [healthchecks.io](https://healthchecks.io) (free for up to 20 servers; or run your own Healthchecks, it's
+   open source), add a check per server: name it after the server, period **15 minutes**, grace **30 minutes**,
+   and connect it to your own email or phone (not the family's).
+2. Copy its ping URL (`https://hc-ping.com/<uuid>`) into `~/obento/.env` as `HEARTBEAT_URL=`, then
+   `sudo ./install.sh`. Treat the URL like a password: whoever has it can ping it.
+3. `sudo obento check` shows "Heartbeat ... last ping N minutes ago" after the next quarter hour, and the check
+   turns green on the status page.
+
 ## Quarterly restore test
+
+A backup only counts if it can be restored. Four times a year (`obento-restore-test.timer`, the 20th of January,
+April, July and October at 10:30) `scripts/restore-test.sh` restores a random sample from the newest off-site
+backup: 20 photos (`RESTORE_TEST_FILES`), the newest photo database dump, and a few passwords, files and emails
+when they're backed up. It compares each with the server's copy (files changed since the backup are skipped)
+and sends a short report: "Restore test passed" (low, and by email with `NTFY_EMAIL`) or "Restore test FAILED"
+(high) with what didn't match. The restored copies go to a private folder under `/var/tmp` and are deleted
+afterwards; videos over 500 MB are left out so a test takes minutes.
+
+`backup.sh --init` turns the timer on. On a server whose backup was set up before the restore test existed:
+
+```bash
+sudo systemctl enable --now obento-restore-test.timer
+sudo /opt/obento/scripts/restore-test.sh      # run one now; journalctl -u obento-restore-test for the details
+```
+
+To look at a few restored photos yourself (not the whole library: it would fill the SSD):
 
 ```bash
 sudo bash -c 'source /opt/obento/scripts/lib.sh; load_env; export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-restic restore latest --target /tmp/restore-test --include "/tank/photos/library" --verify 2>&1 | tail -5'
-# open a few random photos from /tmp/restore-test, then rm -rf /tmp/restore-test
+restic ls --recursive latest /tank/photos/library | grep -i "\.jpg$" | shuf -n 5 | while read -r f; do
+  restic restore latest --target /tmp/restore-test --include "$f" --verify >/dev/null; done'
+# open them from /tmp/restore-test, then rm -rf /tmp/restore-test
 ```
 
 ## Replacing a drive (the article's failure mode — follow in order)

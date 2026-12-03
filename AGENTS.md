@@ -154,7 +154,8 @@ without asking.
 - Logic that runs as root: extract it and run it against temporary paths or with the root-only step replaced
   by `echo`, on the server if it depends on the server's state.
 - After the user applies a change, check the result yourself (timers, `curl` the addresses, certificates,
-  `journalctl -t obento` for failed alerts) and say what you verified and what you couldn't.
+  `journalctl -t obento` for failed alerts; `obento check` runs most of these, the rest need the owner's
+  `sudo obento check`) and say what you verified and what you couldn't.
 
 ## Docs
 
