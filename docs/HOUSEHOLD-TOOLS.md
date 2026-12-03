@@ -91,7 +91,8 @@ ssh <server> cat obento/.env | household/household init --env - --out ~/obento-h
 ```
 
 `init` copies the domain, time zone, ntfy server, backup bucket, modules, storage paths and address names. It
-copies no secrets and no email address; everything else is the example family's, to replace. Its `[secrets]`
+copies no secrets and no email address. Everything else is left blank, with `[succession]` and one `[[people]]`
+table commented out to show their shape, so nothing of the example family can reach a real record. Its `[secrets]`
 is empty: the server's secrets stay where they are, and `check`, `record` and `devices` read them from the
 `.env` when needed.
 

@@ -493,6 +493,42 @@ def toml_str(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+# Example values that are our defaults rather than the made-up family's, so init keeps them.
+INIT_DEFAULTS = {"tier", "by", "hours", "ntfy_url", "role", "waiting_days"}
+VALUE_LINE = re.compile(r'(?m)^(#?\s*)(\w+) = ("[^"\n]*"|\[[^\]\n]*\]|[\w.]+)')
+
+
+def blank_example(text, kept):
+    """The example intake with none of the made-up family left in it: every value init didn't take from the
+    .env is blanked; [succession] and one [[people]] table stay as commented-out shapes to fill in."""
+    def blank(m, comment=""):
+        key, value = m.group(2), m.group(3)
+        if key in INIT_DEFAULTS or (key in kept and not comment):
+            return comment + m.group(0)
+        if value.startswith('"'):
+            value = '""'
+        elif value.startswith("["):
+            value = "[]"
+        elif value[0].isdigit():
+            value = "0"
+        return f"{comment}{m.group(1)}{key} = {value}"
+
+    def commented(block):
+        block = VALUE_LINE.sub(lambda m: blank(m, "# "), block)
+        return re.sub(r"(?m)^(\[\[?[\w.]+\]\]?)", r"# \1", block)
+
+    text = text.replace("#\n# Everything below is a made-up example.\n", "")
+    head, setup, rest = text.partition("\n[setup]\n")
+    head = re.sub(r"(?ms)^\[succession\]\n.*?(?=^\[(?!\[succession)|\Z)",
+                  lambda m: commented(m.group(0)), head, count=1)
+    head = VALUE_LINE.sub(lambda m: m.group(0) if m.group(1) else blank(m), head)
+    rest = re.sub(r'(?m)^(photo_library_gb) = \d+', r"\1 = 0", rest, count=1)
+    first = re.search(r"(?ms)^\[\[people\]\]\n.*?(?=^\[\[people\]\]|\Z)", rest)
+    if first:
+        rest = rest[:first.start()] + commented(first.group(0)).rstrip() + "\n"
+    return head + setup + rest
+
+
 def cmd_init(args):
     env = read_env(args.env)
     mods = [m for m in env.get("MODULES", "opencloud,ups").split(",") if m]
@@ -521,13 +557,14 @@ def cmd_init(args):
     text = re.sub(r"(?ms)^\[secrets\]\n.*?(?=^\[|\Z)",
                   "[secrets]\n# Started from an existing .env: its secrets stay where they are. Fill this in only "
                   "to write a new .env.\n\n", text, count=1)
+    text = blank_example(text, kept=set(replacements))
     if env.get("NTFY_EMAIL"):
         # An email address isn't copied, so the intake never shows it by accident; the operator types it in.
         text = re.sub(r'(?m)^email = ".*?"', 'email = ""   # the .env emails alerts too: put that address here',
                       text, count=1)
     header = ("# Started from an existing .env by `household init`: the domain, time zone, ntfy server, backup\n"
-              "# bucket, modules and [env] came from it (no secrets). Every other value is the made-up example:\n"
-              "# replace it.\n")
+              "# bucket, modules and [env] came from it (no secrets). Everything else is blank: fill it in (the\n"
+              "# commented [succession] and [[people]] tables show the shape; intake.example.toml has a full one).\n")
     out = Path(args.out).expanduser()
     if git_work_tree(out) and not git_ignored(out):
         raise Refusal(f"Won't write the intake to {out}: it's inside a git work tree and not ignored.")
