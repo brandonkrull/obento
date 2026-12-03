@@ -33,6 +33,7 @@ Commands:
   takeout pull|test     get a Google Takeout from a cloud drive, waiting for its parts; test zips
   drive connect|upload  connect someone's Google Drive (read-only); upload a folder into OpenCloud
   access list|close     what was opened for a migration (shares, ports, tokens, zips), and closing it
+  support on [hours]|off|status|log   let the support account sign in for a while, and see what it did (module support)
   help                  show this help
 
 Runs docker compose with sudo from /opt/obento/compose, so it uses the live settings in
@@ -108,6 +109,9 @@ case "$cmd" in
                       off) compose up -d vaultwarden; echo "Vaultwarden sign-ups are off." ;;
                       *)   echo "obento: use 'obento signups on' or 'obento signups off'" >&2; exit 2 ;;
                     esac ;;
+  support)          [[ -x /opt/obento/modules/support/support.sh ]] || { echo "obento: support isn't installed; run 'obento update'" >&2; exit 1; }
+                    sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
+                    exec "${sudo[@]}" /opt/obento/modules/support/support.sh "$@" ;;
   help|-h|--help)   usage ;;
   *)                echo "obento: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
 esac

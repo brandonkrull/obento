@@ -23,6 +23,8 @@ those.
    - the admin accounts of Immich, OpenCloud, Jellyfin and AdGuard
    - the Backblaze, Tailscale, domain registrar, deSEC and GitHub sign-ins
    - the ntfy topic and the mail archive passwords
+   - the Backblaze recovery key, if `scripts/b2-setup.sh` made one (it can delete the backup, so it lives
+     here and never on the server)
 
    Why: your own vault opens only with your master password. A shared collection gives the other adult just
    these items, and every Bitwarden app keeps an offline copy, so they can read them even when the server is
@@ -71,6 +73,7 @@ those.
 | Power cut | The battery (UPS) shuts the server down cleanly. It turns itself on when the power returns; if not, press the power button. |
 | "Disk space" warnings | Delete what isn't needed (old downloads, films) or call the helper. |
 | App updates | Apps update only when someone runs `obento upgrade` on the server. Every month or two is fine. |
+| Someone who looks after the server asks to come in (module `support`) | `sudo obento support on 4` on the server lets their account in for 4 hours; `sudo obento support off` ends it sooner. Afterwards `sudo obento support log` shows what they did ([RUNBOOK: Support access](RUNBOOK.md#support-access-optional)). |
 | Websites stop loading at home | The server is off or broken, and it's also the home network's ad blocker. In the router app, set DNS to **Automatic** until it's back (RUNBOOK step 3). |
 
 ## 3. Devices
@@ -89,6 +92,10 @@ Immich on the new phone uploads only the photos the server doesn't have yet.
 | Bitwarden (passwords) | `obento signups on` on the server, they create their account, then `obento signups off` |
 | Jellyfin (films and TV) | **Dashboard → Users → +** |
 | Mail archive | A line in `~/obento/mail-accounts` ([RUNBOOK: Mail archive](RUNBOOK.md#mail-archive-optional-after-step-6)) |
+
+**Someone without Tailscale** (grandparents, friends) only needs a link: in Immich, share the album or photos
+with **Share → Create link**. With the `share` module, the link opens anywhere
+([RUNBOOK](RUNBOOK.md#share-links-for-people-without-tailscale-optional)); without it, only inside the tailnet.
 
 **A lost or stolen device.**
 1. Tailscale admin console → **Machines** → that device → **Remove**. It can no longer reach the server.
@@ -229,10 +236,10 @@ Passwords: Bitwarden organization ______________, collection "Home server"
 
 OFF-SITE BACKUP (Backblaze B2, read with restic; see docs/HANDOVER.md part 4A)
   Repository:       s3:___________________________________________________________
-  Key ID:           ______________________________________
+  Key ID:           ______________________________________   (the server's key; it can't delete backups)
   Application key:  ______________________________________
   Backup password:  ____________________________________________________________
-  Backblaze account (email): ___________________________ password: in Bitwarden
+  Backblaze account (email): ___________________________ password and recovery key: in Bitwarden
 
 ACCOUNTS THAT KEEP IT RUNNING (sign-ins are in Bitwarden)
   Tailscale: signs in with ______________________   admins: _______________________
