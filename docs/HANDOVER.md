@@ -149,7 +149,7 @@ No server needed, just the emergency sheet. The whole backup is about 350 GB (20
    ```
 
    For the practice run in part 1, copy out a few photos instead:
-   `restic ls latest /tank/photos | grep -i -m 5 '\.jpg$'`, then `restic restore latest --target ~/Restore
+   `restic ls --recursive latest /tank/photos | grep -i -m 5 '\.jpg$'`, then `restic restore latest --target ~/Restore
    --include <one of those paths>`.
 4. Photos: in the Photos app, choose **File → Import** and pick the `Restore` folder. Dates come from the
    photos themselves.

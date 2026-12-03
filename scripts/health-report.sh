@@ -10,7 +10,7 @@ for d in /dev/disk/by-id/ata-* /dev/disk/by-id/nvme-*; do
   [[ "$d" == *-part* || ! -e "$d" ]] && continue
   [[ "$d" == *nvme-eui* || "$d" == *nvme-nvme* ]] && continue
   out="$(smartctl -H -A "$d" 2>/dev/null)" || true
-  h="$(echo "$out" | grep -oE 'PASSED|FAILED' | head -1)"
+  h="$(echo "$out" | sed -nE 's/.*(self-assessment test result|SMART Health Status): *([A-Z]+).*/\2/p' | head -1)"
   val() { echo "$out" | awk -v id="$1" '$1==id{print $10}'; }
   realloc="$(val 5)"; pend="$(val 197)"; unc="$(val 198)"; crc="$(val 199)"; hrs="$(val 9)"
   temp="$(echo "$out" | awk '$1==194{print $10}')"
