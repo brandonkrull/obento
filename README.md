@@ -269,7 +269,7 @@ drive that hasn't been tested.
 | Burn-in | [4](docs/RUNBOOK.md#4-drives-arrive--burn-in-3-days) | `burnin.sh` writes and reads every sector of each new drive and compares SMART before and after (~3 days for 18 TB) |
 | Pool | [5](docs/RUNBOOK.md#5-create-the-pool) | `create-pool.sh` builds the ZFS mirror `tank` from two drives that passed burn-in |
 | Move data | [6](docs/RUNBOOK.md#6-move-immich-vaultwarden-opencloud-and-media-onto-the-pool) | Copy photos, passwords, files and media to `/tank`, check the copy, point `.env` at the new paths |
-| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | `obento takeout pull` fetches the Takeout from Google Drive and tests every zip; Google Photos into Immich, checked independently by `verify-takeout.py`; Google Drive into OpenCloud with `obento drive upload`, checked file by file. `obento access` keeps the list of what the imports opened, and closes it afterwards |
+| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | `obento takeout pull` fetches the Takeout from Google Drive and tests every zip; each person's Google Photos (Takeout) or iCloud photos into their own Immich account with `obento migrate photos`, which retries, uploads Takeout's extensionless Live Photo clips and checks the result independently with `verify-takeout.py`; Google Drive into OpenCloud with `obento drive upload`, checked file by file. `obento access` keeps the list of what the imports opened, and closes it afterwards |
 | Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check |
 | Sign-off | [Before deleting](docs/RUNBOOK.md#before-anything-is-deleted-from-google) | A sharing audit (Drive listed by `obento report sharing`, Photos by [checklist](docs/SHARING-CHECKLIST.md)), then a printed verification report the family signs (`obento report migration`): per person, photos, files and mail found in Google, kept at home, and why anything isn't. Only then cancel the Google subscription |
 
@@ -304,6 +304,7 @@ obento version            # the obento commit and exact app versions running
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
+obento migrate photos --person <name> --from takeout|icloud ...  # one person's photos into Immich (RUNBOOK 7)
 obento report migration|sharing ...   # the family's verification report; Drive sharing lists
 obento takeout pull <who> # fetch a Google Takeout from Google Drive, test every zip (RUNBOOK step 7)
 obento drive upload ...   # upload a Google Drive copy into OpenCloud and check it (RUNBOOK step 8)
@@ -378,7 +379,10 @@ scripts/
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
   print-scrutiny-devices.sh  device lines for Scrutiny once the hard drives are in
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
-  verify-takeout.py        independent Google Takeout (zips or folders) vs Immich diff → missing.txt
+  migrate-photos.sh        'obento migrate photos': one person's Takeout, iCloud or folder into Immich, resumable
+  live-clips.py            stage extensionless Live Photo clips as .MOV; link them to their stills
+  verify-takeout.py        independent Takeout (zips or folders) vs Immich diff → missing.txt
+  takeout_media.py         shared by live-clips.py and verify-takeout.py: what's a photo, reading zips, the Immich API
   migration-report.py      the family's verification report: photos, files and mail, Google vs home (HTML)
   sharing-report.py        what a Google Drive shares and what's shared with it, for keep/move/drop
   b2-setup.sh              on your computer: a B2 bucket and a server key that can't delete backups

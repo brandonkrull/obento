@@ -494,6 +494,13 @@ OpenCloud's config (`/srv/opencloud/config`, small, holds its keys) stays on the
 
 ## 7. Import Google Photos and verify
 
+Each person's photos go into their **own** Immich account, one person at a time, from a Google Takeout, from
+iCloud, or from any folder. `obento migrate photos` does the whole import for one person: it uploads with
+[immich-go](https://github.com/simulot/immich-go), tries again after server errors, uploads the Live Photo clips
+Takeout leaves without a file extension, and then counts the source itself and compares it with Immich (lesson:
+never trust a silent copy). Run the same command again after an interruption and it carries on where it
+stopped; Immich never stores the same file twice.
+
 **Get the Takeout onto the pool.** With the export delivered to Google Drive (step 3), connect that person's
 Drive once (read-only; step 8 explains the Google sign-in), then let the server fetch it. In `tmux`:
 
@@ -513,18 +520,127 @@ drive (any rclone remote), `--wait` to give up sooner than 72 hours. `obento tak
 that got there some other way. The zips are recorded as temporary ([Temporary access](#temporary-access)):
 delete them only after the family has signed off the import.
 
+**Once: immich-go on the server** (0.29 or newer: older versions wrote the API key into their log in full):
+
 ```bash
-# immich-go (github.com/simulot/immich-go) — check its README for the current syntax
-immich-go upload from-google-photos --server=http://localhost:2283 --api-key=$IMMICH_API_KEY /tank/import/takeout-alex/takeout-*.zip
-# then compare independently; it reads the zips themselves (or extracted folders), no unzipping needed:
-python3 -I /opt/obento/scripts/verify-takeout.py /tank/import/takeout-alex/takeout-*.zip --env ~/obento/.env
+v=0.32.0   # newest at github.com/simulot/immich-go/releases
+curl -fsSLo /tmp/immich-go.tgz "https://github.com/simulot/immich-go/releases/download/v$v/immich-go_Linux_x86_64.tar.gz"
+sudo tar -xzf /tmp/immich-go.tgz -C /usr/local/bin immich-go && rm /tmp/immich-go.tgz && immich-go version
 ```
 
-`missing.txt` must be empty (or every line explained) before moving on. Files without an extension that turn
-out to be photos or videos (Google's Live Photo clips) are counted too, so they show up in `missing.txt` until
-they're imported. `--key-file <file>` reads the Immich API key from a file instead of `IMMICH_API_KEY`
-(another family member's key, for their photos). The explanations go in the verification report
-([Before anything is deleted from Google](#before-anything-is-deleted-from-google)).
+**For each person: an API key.** Sign in to Immich as that person (with them), then **Account Settings → API
+Keys → New API Key**, all permissions, and copy it. The key decides whose account the photos land in, so the
+command shows the account's name and asks before uploading. It asks for the key with typing hidden and keeps
+it root-only in `/var/lib/obento/migrate/<person>/` until `--finish`; it never goes on a command line or into
+a log. (`--key-file FILE` reads it from a file instead.)
+
+### From Google Takeout
+
+With the person's Takeout zips on the pool (above; no need to extract them):
+
+```bash
+sudo obento migrate photos --person alex --from takeout --source /tank/import/takeout-alex
+```
+
+What it does, step by step (`--steps` picks some; finished steps are skipped next time, `--again` repeats them):
+
+1. **main**: immich-go uploads the Takeout with its albums and dates. Photos whose `.json` went missing are
+   uploaded too (not silently skipped), and photos the person's Google partner shared with them are left out
+   (the partner imports their own; `--include-partner` to include them). When an attempt has errors it waits a
+   minute and tries again, more gently, up to `--retries` (3) times, and stops early once an attempt uploads
+   nothing new.
+2. **clips**: Takeout exports the moving part of many iPhone Live Photos as a file with no extension
+   (`IMG_1234` next to `IMG_1234.HEIC`), which immich-go skips. These are recognised by their first bytes and
+   staged as `IMG_1234.MOV` next to the source (`staging-alex`: hard links, or copies out of the zips), then
+   uploaded.
+3. **link**: Immich pairs a clip with its photo by itself when both carry Apple's Live Photo id, and the photo
+   then plays as a Live Photo. Clips it didn't pair are paired with the one photo of the same name taken within
+   3 seconds. Anything else stays a separate video (nothing is lost; the list is in
+   `staging-alex/unlinked.tsv`). Immich reads new videos in the background, so run `--steps link` again later
+   if it reports clips waiting.
+4. **verify**: `verify-takeout.py` counts every photo and video in the Takeout (inside the zips, extensionless
+   clips included) and lists what the person's Immich account doesn't have in
+   `/var/lib/obento/migrate/alex/missing.txt`. It must be empty, or every line explained, before moving on;
+   the explanations go in the verification report
+   ([Before anything is deleted from Google](#before-anything-is-deleted-from-google)).
+
+Logs (key removed) are in `/var/lib/obento/migrate/alex/logs`; `--status` shows what's done. Anything after
+`--` goes to immich-go, for example `-- --manage-heic-jpeg=StackCoverJPG`.
+
+Already uploaded the Takeout with immich-go by hand (as on the first server)? Do only the rest:
+
+```bash
+sudo obento migrate photos --person alex --from takeout --source /tank/import/takeout --steps clips,link,verify
+```
+
+Older immich-go versions wrote the API key into their logs: delete those logs, and that key in Immich.
+
+### From iCloud
+
+Most iPhones keep only small copies of older photos ("Optimize iPhone Storage"), so the originals come from
+iCloud itself, downloaded with [icloudpd](https://github.com/icloud-photos-downloader/icloud_photos_downloader)
+(run in Docker, image `icloudpd/icloudpd`, version pinned in the script) into `/tank/import/icloud-<person>`,
+then uploaded like a folder.
+
+The person does this with you, iPhone in hand. On the iPhone first: **Settings → [name] → iCloud → Access
+iCloud Data on the Web** on. If **Advanced Data Protection** is on, add `--adp` and approve the request on the
+iPhone. Check there's room: their iCloud storage size against `zfs list tank`.
+
+```bash
+sudo obento migrate photos --person alex --from icloud --apple-id alex@example.com
+```
+
+They type their Apple password and the code their iPhone shows into the terminal themselves; neither is
+stored, and we never hold their password. What stays is Apple's sign-in session, root-only in
+`/var/lib/obento/migrate/alex/icloud-session`, so a re-run carries on without signing in again (Apple ends it
+after about two months); `--finish` deletes it. It downloads the originals of the personal library into
+`personal/` and of the iCloud Shared Library into `shared/`, Live Photos as photo plus `_HEVC.MOV` clip (Immich
+pairs them by their Live Photo id), then uploads and verifies as above. Edited versions aren't downloaded
+unless `--with-edited` (they then arrive as duplicates to review). The download resumes where it stopped.
+
+The iCloud path has been tested against stand-ins for icloudpd and Immich, not yet against a real iCloud
+account: watch the first one closely.
+
+### Duplicates: edited copies and "(1)" files
+
+Immich never keeps two identical files, but Takeout also holds near-copies: an edited photo next to its
+original (`IMG_1234-edited.JPG`), and files with the same name and different content (`IMG_1234(1).JPG`).
+The import keeps them all and deletes nothing; the family chooses, in Immich:
+
+1. **Administration → Settings → Machine Learning**: Smart Search and Duplicate Detection on. Edited copies
+   (crops, filters) are often further apart than the default "maximum detection distance" of 0.01; 0.02 to 0.03
+   catches them, with more false matches to skip.
+2. **Administration → Jobs**: once Smart Search has finished, run **Duplicate Detection → All**.
+3. Each person, signed in: **Utilities → Review duplicates**, and per group keep the version they want (often
+   the edit). Immich suggests the largest file, which is usually the unedited original, so look before using
+   the buttons that resolve every group at once. Removed photos go to the trash for 30 days.
+
+Duplicate review only compares photos within one account, which is why the next rule matters.
+
+### Two parents: one owner per photo
+
+Every photo belongs to exactly one person's account; the other parent sees it through Immich's partner
+sharing instead of a second copy.
+
+- **Google**: each parent imports their own Takeout. Photos their partner shared with them through Google's
+  partner sharing are left out by default (`--include-partner` brings them in).
+- **iCloud Shared Library**: imported once, with the first parent's import. The second parent's run skips it
+  and says so; use `--library personal` for them to make that explicit.
+- **Then share**: each parent, in Immich, **Account Settings → Partner Sharing → Add partner**, and the
+  partner turns on **Show in timeline**. Both then see all the family's photos in one timeline.
+- Shared albums: recreate the ones they want in Immich from the owner's account and share them with the
+  partner.
+
+### When the family has signed off
+
+```bash
+sudo obento migrate photos --person alex --finish
+```
+
+deletes the stored API key, the iCloud session and the staged clip copies (the Takeout, the iCloud download and
+the logs stay until you delete them). Then delete the API key in Immich (the person's **Account Settings → API
+Keys**). The verifier also runs on its own:
+`sudo python3 -I /opt/obento/scripts/verify-takeout.py <source> --key-file <file with the person's key>`.
 
 ## 8. Import Google Drive into OpenCloud
 
