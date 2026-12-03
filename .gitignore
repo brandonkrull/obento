@@ -6,3 +6,9 @@ __pycache__/
 .env.bak-*
 # Agents' notes about one server (see AGENTS.md "Memory"); never published
 MEMORY.md
+# The verification report's settings and output, and sharing lists (RUNBOOK "Before anything is deleted from Google")
+migration-report.toml
+migration-report-*.html
+migration-report-*-items.txt
+/sharing-*.csv
+/sharing-*.md

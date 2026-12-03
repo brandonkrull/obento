@@ -395,11 +395,15 @@ OpenCloud's config (`/srv/opencloud/config`, small, holds its keys) stays on the
 ```bash
 # immich-go (github.com/simulot/immich-go) — check its README for the current syntax
 immich-go upload from-google-photos --server=http://localhost:2283 --api-key=$IMMICH_API_KEY /path/to/takeout-*.zip
-# extract the Takeout zips to a folder, then compare independently:
-python3 -I /opt/obento/scripts/verify-takeout.py /path/to/extracted/Takeout --env /etc/obento/.env
+# then compare independently; it reads the zips themselves (or extracted folders), no unzipping needed:
+python3 -I /opt/obento/scripts/verify-takeout.py /path/to/takeout-*.zip --env ~/obento/.env
 ```
 
-`missing.txt` must be empty (or every line explained) before moving on.
+`missing.txt` must be empty (or every line explained) before moving on. Files without an extension that turn
+out to be photos or videos (Google's Live Photo clips) are counted too, so they show up in `missing.txt` until
+they're imported. `--key-file <file>` reads the Immich API key from a file instead of `IMMICH_API_KEY`
+(another family member's key, for their photos). The explanations go in the verification report
+([Before anything is deleted from Google](#before-anything-is-deleted-from-google)).
 
 ## 8. Import Google Drive into OpenCloud
 
@@ -492,8 +496,78 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
    alert. Leave it running overnight: until the first backup finishes, a restart re-reads every file.
 5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`.
 
-**Only now cancel Google One.** Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the
-backup can be read and the server kept running without you.
+**Only now cancel Google One**, and only after the family has signed the verification report (next section).
+Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the backup can be read and the server
+kept running without you.
+
+## Before anything is deleted from Google
+
+Two things, both on paper, before a single photo, file or message is removed from Google: the **sharing
+audit** (what each person shares out and what's shared with them, each marked keep, move or drop), and the
+**verification report** (per person and service: how much was in Google, how much is kept at home, and the
+reason for every difference). The family signs the report. Both only read; nothing is changed anywhere.
+
+### Sharing audit
+
+Do this early, before the exports: links other people use stop working when a file leaves Google, and photos
+in albums others shared are only in an export if they were saved to the library first.
+
+**Google Drive**, per person, with the rclone remote from step 8. Reading sharing needs rclone **1.66 or
+newer** (Drive permissions arrived in 1.65, folder metadata in 1.66); Ubuntu 24.04's rclone is 1.60. Get a
+current copy next to it, in your home folder, without touching the system's (on an ARM board use
+`linux-arm64`):
+
+```bash
+curl -fsSLo /tmp/rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip
+mkdir -p ~/.local/bin
+python3 -I -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); m=[n for n in z.namelist() if n.endswith("/rclone")][0]; open(sys.argv[2],"wb").write(z.read(m))' \
+  /tmp/rclone.zip ~/.local/bin/rclone-new && chmod 755 ~/.local/bin/rclone-new && rm /tmp/rclone.zip
+~/.local/bin/rclone-new version                    # 1.66 or newer
+
+mkdir -p ~/reports && cd ~/reports
+obento report sharing gdrive: --person alex --rclone ~/.local/bin/rclone-new
+obento report sharing gdrive-sam: --person sam --rclone ~/.local/bin/rclone-new
+```
+
+Each run writes `sharing-<person>-<date>.md` (printable) and two `.csv` files (open in a spreadsheet): the
+files and folders the person shares, with whom and how (people, "anyone with the link", a whole domain), and
+"Shared with me". Everything inside a shared folder counts once, as the folder. The family writes keep, move
+or drop next to each line. It reads every item's sharing, so a large Drive takes a while; on a Mac with
+`brew install rclone` it works the same way with `--rclone rclone` and that Mac's own `gdrive:` remote.
+Shared drives aren't listed: run it again with a remote set up for the shared drive.
+
+**Google Photos** has no way to list sharing any more: go through [SHARING-CHECKLIST.md](SHARING-CHECKLIST.md)
+with each person (shared albums, albums others share, partner sharing, links). Print one per person.
+
+Acting on the decisions (saving what others shared, re-sharing from Immich and OpenCloud, telling people their
+link changes) happens after the imports.
+
+### Verification report
+
+After the imports (steps 7–8, the mail archive) and the first backup (step 9):
+
+1. **Settings**: `cd ~/obento && cp migration-report.example.toml migration-report.toml`, then per person where
+   their exports and home copies are. It's git-ignored, like `.env`. Each person's photos need their own Immich
+   API key (Immich lists only the key owner's photos): keep it in a file (`chmod 600`) and name it with
+   `immich_key_file`, or use `IMMICH_API_KEY` from `.env` for your own.
+2. **OpenCloud's list of files**, per person, with the app token of step 8.5 (in the same shell):
+   `rclone lsjson -R --files-only "opencloud:Google Drive" > ~/reports/opencloud-alex.json`. Or put the remote
+   (`home = "opencloud:Google Drive"`) straight into the settings.
+3. **Decisions**: everything the family decided to leave out, or that can't be copied, goes in the settings as
+   an `[[exception]]` with the reason they'll read: a folder left out on purpose, shortcuts to files that no
+   longer exist, files still to import (`status = "pending"`). Spam and Trash left out of the mail archive, and
+   the same message twice in a mail export, are explained automatically.
+4. **Run it**: `cd ~/reports && obento report migration ~/obento/migration-report.toml`. It prints one line per
+   person and service, for example "Photos: 53,891 of 53,925 kept. 34 explained below.", and writes
+   `migration-report-<date>.html` (open it in a browser and print it) and `...-items.txt` with every item that
+   isn't kept and why. It reads Takeout zips through their table of contents and streams mail, so a large
+   household takes minutes, not hours.
+5. **Until it says "Ready to sign"**, every line under "Not found at home yet" is either imported (re-run the
+   import; the report counts again) or explained with an `[[exception]]` the family agrees with. Then go
+   through it with the family; each person signs.
+
+Run it as the user who owns `/tank/mail` (the first user, UID 1000), or with `sudo` if the mail archive isn't
+readable; with `sudo`, use saved `.json` listings rather than rclone remotes (root has no rclone settings).
 
 ## Automatic TV and film downloads (optional, after step 6)
 
