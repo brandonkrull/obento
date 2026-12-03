@@ -354,10 +354,10 @@ modules/                   the optional parts, one folder each (README.md: what 
   pi/                      the pi coding agent and Node.js
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
 scripts/
+  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|version|modules|setup|...
   takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
   drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
   access.sh                obento access: the list of temporary access opened for a migration, and closing it
-  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|version|modules|setup|...
   make-autoinstall.sh      unattended Ubuntu install onto the system SSD: files for a CIDATA USB stick (run on your computer)
   tailscale.sh             joins the tailnet during install.sh with a one-time auth key
   version.sh               'obento version': what this server runs; --freeze writes compose/versions.env's contents
