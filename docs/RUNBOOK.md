@@ -1283,7 +1283,8 @@ Some apps schedule heavy work at night by default; move it to the daytime in eac
 
 `obento check` answers "is everything all right?" in one go, with one line per check: the apps run and answer
 on their ports, AdGuard answers DNS, the pool is ONLINE, the monthly scrub and the daily drive self-tests are
-recent, there's disk space, the last off-site backup is recent, alerts are set up, the UPS reads (module `ups`),
+recent, there's disk space, the last off-site backup is recent, no setting still holds an example value from
+`.env.example` (those are public: it names the settings, never their values), alerts are set up, the UPS reads (module `ups`),
 your own web addresses lead here with a valid certificate (module `domain`), and the server is on its usual LAN
 address (`LAN_IP`), which AdGuard's rewrites point at, asking for it by MAC (`dhcp-identifier: mac`). It changes
 nothing and exits with status 1 when a check fails, so it works as the acceptance test after an install too.

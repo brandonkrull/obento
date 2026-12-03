@@ -272,6 +272,20 @@ check_backup() {
   else result fail Backup "last good backup $(ago "$age") ago: journalctl -u obento-backup"; fi
 }
 
+# Settings still holding an example value from .env.example: those are public, so a password left at one
+# protects nothing. Names only, never values.
+check_settings() {
+  need_settings Settings || return
+  local key value left=()
+  while IFS='=' read -r key value; do
+    [[ "$value" =~ change-me|your-b2|your-bucket ]] && left+=("$key")
+  done < <(grep -E '^[A-Z][A-Z0-9_]*=' "$ENV_FILE")
+  if (( ${#left[@]} )); then
+    result fail Settings "still the example value from .env.example: $(join_by ', ' "${left[@]}")"; return
+  fi
+  result ok Settings "no example values left from .env.example"
+}
+
 check_alerts() {
   need_settings Alerts || return
   if [[ -z "${NTFY_TOPIC:-}" || "$NTFY_TOPIC" == change-me* ]]; then
@@ -426,6 +440,7 @@ run_checks() {
   check_drives
   check_disk
   check_backup
+  check_settings
   check_alerts
   check_heartbeat
   check_ups
