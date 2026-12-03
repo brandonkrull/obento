@@ -638,8 +638,11 @@ sudo obento migrate photos --person alex --finish
 ```
 
 deletes the stored API key, the iCloud session and the staged clip copies (the Takeout, the iCloud download and
-the logs stay until you delete them). Then delete the API key in Immich (the person's **Account Settings → API
-Keys**). The verifier also runs on its own:
+the logs stay until you delete them). The import puts each of these on the [Temporary access](#temporary-access)
+list when it makes them (`immich-key-alex`, `icloud-session-alex`, `staging-alex`; a re-run doesn't add them
+twice), and `--finish` closes them there. The key also has to be deleted in Immich (the person's **Account
+Settings → API Keys**; the entry names the key): in a terminal `--finish` asks whether that's done, otherwise
+the entry stays open until `obento access close immich-key-alex`. The verifier also runs on its own:
 `sudo python3 -I /opt/obento/scripts/verify-takeout.py <source> --key-file <file with the person's key>`.
 
 ## 8. Import Google Drive into OpenCloud
@@ -1053,14 +1056,15 @@ nothing, and the mail stays.
 
 A migration opens things that shouldn't stay open: OpenCloud app tokens, a read-only connection to someone's
 Google Drive, the Takeout zips (a full copy of everything), maybe a shared folder or a firewall port. The
-commands that open them record them; anything opened by hand gets recorded with `obento access open`:
+commands that open them record them (`obento migrate photos` records each person's Immich API key, iCloud
+session and staged clip copies); anything opened by hand gets recorded with `obento access open`:
 
 ```bash
 obento access list                       # what's still open, and for how many days
 obento access list --stale 14            # only what's been open more than 14 days (--tsv for scripts)
 obento access close takeout-alex         # shows what closing does, asks, then does it
-obento access open immich-key-alex "Immich API key 'import' in alex's account" \
-  --manual "In Immich, alex's Account Settings > API Keys: delete the key 'import'"
+obento access open immich-key-sam "Immich API key 'backup script' in sam's account" \
+  --manual "In Immich, sam's Account Settings > API Keys: delete the key 'backup script'"
 obento access open samba --since 2026-11-20   # a Samba share and port 445 from before obento access existed
 ```
 
