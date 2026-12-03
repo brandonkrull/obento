@@ -41,6 +41,9 @@ live settings.
   output back.
 - You can read without sudo: the repo, `journalctl -t obento` (alerts), `systemctl list-timers 'obento-*'`,
   `tailscale serve status`, `ss -ltn`, `/srv/opencloud` (owned by UID 1000), `curl` against localhost ports.
+- Migration steps record what they open temporarily (Samba, firewall ports, app tokens, Drive connections,
+  Takeout zips) with `obento access` (`/var/lib/obento/temporary-access`, RUNBOOK "Temporary access"). Record
+  anything you ask the owner to open the same way, and never put a secret in an entry.
 - Check what users will see from the workstation too: `curl --resolve name:443:<tailscale ip> https://name/`
   isolates DNS problems from app problems.
 

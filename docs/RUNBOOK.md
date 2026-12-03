@@ -219,6 +219,11 @@ the end). It needs **HTTPS Certificates** turned on in the Tailscale admin conso
 - Test with a few hundred photos (phone app → backup).
 
 **Start the Google Takeout now** (Google Photos only, .zip, 50 GB parts). It can take a day+ to prepare.
+For **Delivery method**, choose **Add to Drive** (or Dropbox, OneDrive or Box) rather than a download link: the
+server then fetches the parts itself (step 7), with no browser downloads onto the server. Google puts them in a
+**Takeout** folder there, and they count against that account's storage while they're there, so the account
+needs free space the size of the export (otherwise use another account's Dropbox or OneDrive, or the download
+link). Takeout's email says how many files the export has; keep the number for step 7.
 
 ### Ad blocking for the whole network
 
@@ -392,9 +397,28 @@ OpenCloud's config (`/srv/opencloud/config`, small, holds its keys) stays on the
 
 ## 7. Import Google Photos and verify
 
+**Get the Takeout onto the pool.** With the export delivered to Google Drive (step 3), connect that person's
+Drive once (read-only; step 8 explains the Google sign-in), then let the server fetch it. In `tmux`:
+
+```bash
+sudo zfs create tank/import && sudo chown "$USER:" /tank/import   # once
+obento drive connect alex                  # the rclone remote gdrive-alex
+obento takeout pull alex --parts 20        # the number of files in Takeout's email
+```
+
+It looks in the Drive's `Takeout` folder for `takeout-*.zip`, copies each part to `/tank/import/takeout-alex` as
+it appears (Takeout adds them over hours; it looks again after 5 minutes, then less and less often, up to
+hourly), checks each copy against Drive's checksum, and tests every file's CRC inside each zip. It stops when
+all parts are there and tested, and lists them; a part that's damaged on Drive itself needs a new export.
+Interrupted? Run it again: finished parts are skipped. Other options (`obento takeout help`): `--match
+'takeout-20261202T*.zip'` when the folder holds more than one export, `--from dropbox:<folder>` for another cloud
+drive (any rclone remote), `--wait` to give up sooner than 72 hours. `obento takeout test <folder>` tests zips
+that got there some other way. The zips are recorded as temporary ([Temporary access](#temporary-access)):
+delete them only after the family has signed off the import.
+
 ```bash
 # immich-go (github.com/simulot/immich-go) — check its README for the current syntax
-immich-go upload from-google-photos --server=http://localhost:2283 --api-key=$IMMICH_API_KEY /path/to/takeout-*.zip
+immich-go upload from-google-photos --server=http://localhost:2283 --api-key=$IMMICH_API_KEY /tank/import/takeout-alex/takeout-*.zip
 # extract the Takeout zips to a folder, then compare independently:
 python3 -I /opt/obento/scripts/verify-takeout.py /path/to/extracted/Takeout --env /etc/obento/.env
 ```
@@ -411,38 +435,45 @@ How it works: `rclone` on the server copies Drive to a folder on the pool (Googl
 .docx, .xlsx and .pptx), checks the copy, then uploads that folder into your OpenCloud account. Files can't be
 copied into OpenCloud's data folder directly: OpenCloud only knows about files uploaded through it.
 
-1. **Google sign-in for rclone.** rclone's built-in Google key is shared by every rclone user and gets throttled.
-   Make your own (once, ~10 minutes) at console.cloud.google.com:
-   - New project (e.g. `tamago`) → **APIs & Services → Library** → enable **Google Drive API**.
-   - **Google Auth Platform** (older consoles: **OAuth consent screen**) → set up as **External**.
-   - **Audience → Test users → Add users**: every Google account whose Drive you'll copy. Without this, sign-in
-     fails with "tamago has not completed the Google verification process".
-   - **Clients** (or **Credentials → Create credentials → OAuth client ID**) → **Desktop app**. Keep the client ID
-     and secret for the next step.
-
-   While the app is in "Testing", sign-ins last 7 days; enough for the import (re-connect with
-   `rclone config reconnect gdrive:` if it expires).
-2. **Connect Drive** (on the server; the browser sign-in happens on the Mac):
+1. **Google sign-in for rclone.** rclone's built-in Google key is shared by every rclone user and gets throttled,
+   so Drive is read through a Google app of our own, the same one for every household we install:
+   - **Once, for everyone (obento's app).** At console.cloud.google.com, in a project of our own (e.g.
+     `obento-import`): **APIs & Services → Library** → enable **Google Drive API**. **Google Auth Platform**
+     (older consoles: **OAuth consent screen**): **External**, app name "obento import", our support email
+     and privacy page; **Data access** → add the scope `.../auth/drive.readonly`. **Clients** → **Desktop app**.
+     Put its client ID and secret in each server's `~/obento/.env` as `GDRIVE_CLIENT_ID` and
+     `GDRIVE_CLIENT_SECRET` (keep them in our vault; `.env` is never committed).
+   - **Verification.** `drive.readonly` is a *restricted* scope. While the app is in **Testing**, only Google
+     accounts listed under **Audience → Test users** can sign in (anyone else gets "has not completed the Google
+     verification process"; up to 100 at a time, so remove a household's accounts once its import is done),
+     Google shows "hasn't verified this app" (click **Continue**), and
+     sign-ins last 7 days (enough for an import; `rclone config reconnect gdrive-<name>:` if one expires).
+     Publishing it **In production**, without the warning or the 7-day limit, needs Google's verification of a
+     restricted scope: a review (privacy policy, a demo video) plus a yearly third-party security assessment,
+     which takes weeks and costs money. Stay in Testing until the number of installs justifies it.
+   - **Without `GDRIVE_CLIENT_ID`** (your own server, not one we install): make the same kind of app in your own
+     Google account, as above, with yourself and your family as test users; `obento drive connect` then asks
+     for its client ID and secret.
+2. **Connect Drive** (on the server; the browser sign-in happens on the Mac), once per person:
    ```bash
-   # rclone is installed by install.sh; on the Mac: brew install rclone
-   rclone config     # n (new remote) → name: gdrive → storage: drive → paste client ID and secret
-                     # scope: drive.readonly (read everything, change nothing; drive.file and
-                     #   drive.appfolder can't see your existing files)
-                     # service_account_file: blank → advanced config: n
-                     # "Use web browser to automatically authenticate?" → n
-                     # → run the 'rclone authorize "drive" "…"' command it prints on the Mac, sign in
-                     #   (click Continue at "Google hasn't verified this app"), paste the token back
-                     # "Configure this as a Shared Drive?" → n → keep the remote
-   rclone size gdrive:                # how much there is (Google Docs aren't counted)
+   obento drive connect alex          # creates the rclone remote gdrive-alex, read-only (drive.readonly)
+                                      # "Use web browser to automatically authenticate?" → n
+                                      # → run the 'rclone authorize "drive" "…"' command it prints on the Mac
+                                      #   (brew install rclone), sign in as alex, paste the result back
+                                      # "Configure this as a Shared Drive?" → n
+   rclone size gdrive-alex:           # how much there is (Google Docs aren't counted)
    ```
-3. **Try a small folder first**: `rclone copy "gdrive:Some Folder" /tmp/gdrive-test --progress`, open a few
+   It's recorded as temporary access ([below](#temporary-access)): closing it deletes the remote and reminds you
+   to remove the app's access in the Google account. A remote made by hand with `rclone config` (like `gdrive`)
+   works the same way in the commands below.
+3. **Try a small folder first**: `rclone copy "gdrive-alex:Some Folder" /tmp/gdrive-test --progress`, open a few
    files (including a Google Doc, now a .docx), then `rm -rf /tmp/gdrive-test`.
 4. **Copy Drive to the pool** (in `tmux`; it resumes if you re-run it):
    ```bash
-   sudo zfs create tank/import && sudo chown "$USER:" /tank/import
-   rclone copy gdrive: /tank/import/gdrive-$USER --progress --transfers 8 \
+   sudo zfs create tank/import && sudo chown "$USER:" /tank/import   # unless step 7 made it
+   rclone copy gdrive-alex: /tank/import/gdrive-alex --progress --transfers 8 \
      --log-file ~/gdrive-copy.log --log-level INFO
-   rclone check gdrive: /tank/import/gdrive-$USER --one-way    # must end with "0 differences found"
+   rclone check gdrive-alex: /tank/import/gdrive-alex --one-way  # must end with "0 differences found"
    grep -c ERROR ~/gdrive-copy.log                             # must be 0
    ```
    - Google Docs exports have no checksum to compare, so `check` skips them; open a few to confirm.
@@ -452,32 +483,24 @@ copied into OpenCloud's data folder directly: OpenCloud only knows about files u
    - A file Google marked as malware stops with "cannotDownloadAbusiveFile"; add `--drive-acknowledge-abuse` if
      you're sure you want it.
 5. **Let rclone sign in to OpenCloud.** Set `OPENCLOUD_APP_TOKENS=true` in `~/obento/.env`, then
-   `sudo ./install.sh && obento up opencloud`. Create a token for your OpenCloud account (valid 3 days) and give it
-   to rclone without saving it anywhere:
+   `obento update && obento up opencloud`.
+6. **Upload into OpenCloud** (in `tmux`):
    ```bash
-   sudo docker exec opencloud opencloud auth-app create --user-name=<your OpenCloud user> --expiration=72h
-   read -rs TOKEN                     # paste the token, then Enter (nothing is shown)
-   export RCLONE_CONFIG_OPENCLOUD_TYPE=webdav RCLONE_CONFIG_OPENCLOUD_VENDOR=owncloud \
-     RCLONE_CONFIG_OPENCLOUD_URL=<OpenCloud's address>/remote.php/webdav \
-     RCLONE_CONFIG_OPENCLOUD_USER=<your OpenCloud user> \
-     RCLONE_CONFIG_OPENCLOUD_PASS="$(printf %s "$TOKEN" | rclone obscure -)"
-   unset TOKEN
-   rclone lsd opencloud:              # lists your OpenCloud folders
+   obento drive upload /tank/import/gdrive-alex --user alex     # alex's OpenCloud user; into "Google Drive"
    ```
-   OpenCloud's address is `https://files.<APPS_DOMAIN>` with your own web addresses, otherwise
-   `https://tamago.<tailnet>.ts.net:9200`.
-6. **Upload into OpenCloud** (same shell, so the settings above still apply), then check:
-   ```bash
-   rclone copy /tank/import/gdrive-$USER "opencloud:Google Drive" --progress --transfers 4 \
-     --log-file ~/opencloud-upload.log --log-level INFO
-   rclone check /tank/import/gdrive-$USER "opencloud:Google Drive" --one-way   # "0 differences found"
-   ```
+   It asks for an app token and prints the command that makes one (valid 3 days; it isn't saved anywhere), then
+   uploads 8 files at a time and checks every file against OpenCloud (size and SHA-1). OpenCloud finishes each
+   upload in the background, so rclone's own "Failed to copy: object not found" lines during the upload aren't
+   the test; the check is: it waits two minutes for OpenCloud to finish, sends what's missing or different
+   again, and stops after four rounds. It ends with "Check passed", or lists what's still missing (run it again
+   to carry on). The log is `~/opencloud-upload-alex.log`. `--to <folder>` changes the folder; if uploads fail
+   outright, `--vendor owncloud` uses plain uploads instead of OpenCloud's resumable ones.
    Then open **Google Drive** in OpenCloud on the web and in the desktop app, and spot-check a few files.
-7. **Family members**: repeat 4–6 per person, with their own remote (`rclone config` → name `gdrive-<name>`,
-   signing in to *their* Google account), folder (`/tank/import/gdrive-<name>`) and OpenCloud user.
-8. **Clean up**: set `OPENCLOUD_APP_TOKENS=false` again, `sudo ./install.sh && obento up opencloud`. Once every
-   check passed, delete the copy (`sudo zfs destroy tank/import`). Remove rclone's access in your Google account
-   (myaccount.google.com → **Security** → **Third-party apps**) and delete the Google Cloud project.
+7. **Family members**: repeat 2–6 per person, with their own remote (`obento drive connect <name>`, signing in to
+   *their* Google account), folder (`/tank/import/gdrive-<name>`) and OpenCloud user.
+8. **Clean up** once every check passed and the family has signed off: `obento access list` shows what the import
+   opened (app tokens, Drive connections, Takeout zips), and `obento access close <id>` closes each one. Delete the
+   copy (`sudo zfs destroy -r tank/import`) last. If this was your own Google app, delete its Google Cloud project.
 
 Keep Google Drive as it is until step 9 (off-site backup) has finished and been verified.
 
@@ -602,13 +625,15 @@ Message-ID instead of downloading them again.
    folder name `[Gmail]/All Mail`: an account in another language (where it's called something else) isn't
    supported yet.
 3. **Takeout** ([takeout.google.com](https://takeout.google.com)): deselect all, select **Mail** (all mail,
-   MBOX format), export once, as `.zip`. Download it onto the pool, into its own folder per account, the same
-   way as the photo Takeout (step 7), and take the mail out of it (the server has Python, not `unzip`):
+   MBOX format), export once, as `.zip`, delivered to Drive. Get it onto the pool the same way as the photo
+   Takeout (step 7), into its own folder per account, and take the mail out of it (the server has Python, not
+   `unzip`):
 
    ```bash
+   obento takeout pull alex --to /tank/import/takeout-alex-gmail --match 'takeout-<date of this export>*.zip'
    mkdir -p /tank/import/takeout-mail/alex-gmail
    python3 -I -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract("Takeout/Mail/All mail Including Spam and Trash.mbox", sys.argv[2])' \
-     /tank/import/takeout/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
+     /tank/import/takeout-alex-gmail/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
    ```
 
    The file to import is `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by
@@ -663,6 +688,28 @@ Mail lives in `/tank/mail/<person>/mail/<folder>/cur` (plain files, readable wit
 next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes) and
 `/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
+
+## Temporary access
+
+A migration opens things that shouldn't stay open: OpenCloud app tokens, a read-only connection to someone's
+Google Drive, the Takeout zips (a full copy of everything), maybe a shared folder or a firewall port. The
+commands that open them record them; anything opened by hand gets recorded with `obento access open`:
+
+```bash
+obento access list                       # what's still open, and for how many days
+obento access list --stale 14            # only what's been open more than 14 days (--tsv for scripts)
+obento access close takeout-alex         # shows what closing does, asks, then does it
+obento access open immich-key-alex "Immich API key 'import' in alex's account" \
+  --manual "In Immich, alex's Account Settings > API Keys: delete the key 'import'"
+obento access open samba --since 2026-11-20   # a Samba share and port 445 from before obento access existed
+```
+
+Each entry has a command that closes it (run as root after you confirm) or a step to do by hand, or both; it
+stays on the list until it's done. `obento access open samba` knows how to close a Samba share: it removes
+Samba (`apt-get purge samba samba-common`, then `autoremove`) and every firewall rule for port 445, found by
+matching the rule rather than by its number; the shared folder's files stay. The list lives in
+`/var/lib/obento/temporary-access` (one small file per entry, written only by root; never put a password or
+token in it). Close everything once the family has signed off the import.
 
 ## Routine (automatic)
 

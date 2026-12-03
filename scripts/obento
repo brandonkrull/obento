@@ -25,6 +25,9 @@ Commands:
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
   setup <module>        set up a module's apps once they run (downloads, mail; RUNBOOK)
+  takeout pull|test     get a Google Takeout from a cloud drive, waiting for its parts; test zips
+  drive connect|upload  connect someone's Google Drive (read-only); upload a folder into OpenCloud
+  access list|close     what was opened for a migration (shares, ports, tokens, zips), and closing it
   help                  show this help
 
 Runs docker compose with sudo from /opt/obento/compose, so it uses the live settings in
@@ -86,6 +89,7 @@ case "$cmd" in
                     [[ -f "/opt/obento/modules/$m/setup.sh" ]] || { echo "obento: no setup for module '$m'" >&2; exit 2; }
                     sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
                     exec "${sudo[@]}" "/opt/obento/modules/$m/setup.sh" "${@:2}" ;;
+  takeout|drive|access) exec "/opt/obento/scripts/$cmd.sh" "$@" ;;
   signups)          case "${1:-}" in
                       on)  COMPOSE_ENV=(VAULTWARDEN_SIGNUPS_ALLOWED=true); compose up -d vaultwarden
                            echo "Vaultwarden sign-ups are ON. Create the accounts, then run: obento signups off" ;;
