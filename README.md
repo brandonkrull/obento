@@ -271,6 +271,11 @@ default ([RUNBOOK](docs/RUNBOOK.md#ad-blocking-for-the-whole-network), step 5).
 [docs/HANDOVER.md](docs/HANDOVER.md) is for the day the person who runs the server can't: what to share with
 another adult now, accounts for new people, lost devices, and getting everything back from the off-site backup.
 
+[docs/HOUSEHOLD-TOOLS.md](docs/HOUSEHOLD-TOOLS.md) covers the tools in `household/` for setting it up for a
+family: a setup page per person with QR codes for each app and address, the printed household record (the
+emergency sheet filled in from the settings, never saved), a scripted password import that destroys the export
+files, and the `.env` generated from an intake form.
+
 ## Day to day
 
 Manage the apps with `obento` (it asks for your password, because it runs Docker with `sudo`):
@@ -350,6 +355,10 @@ scripts/
   health-report.sh         weekly SMART + per-drive latency report
   maintenance.sh           weekly Docker cleanup + "reboot needed" alert
   notify / lib.sh          ntfy alerts and shared helpers used by everything
+household/                 for installing it for a family (run on the operator's computer, not the server)
+  household                intake → .env (secrets from the vault), check, household record, device pages
+  intake.example.toml      the intake form, with a made-up family
+  password-import.sh       on the family's Mac: passwords into Bitwarden, export files destroyed
 config/
   systemd/                 timers: backup, verify, capacity, scrub, health, maintenance; clean app shutdown
   smartd.conf  sanoid.conf  52obento-unattended  docker-daemon.json  sshd-hardening.conf
@@ -360,6 +369,7 @@ docs/
   IOS-SETUP.md             iPhone and iPad: Tailscale and the apps, for the whole family
   HANDOVER.md              if the admin is unavailable: shared access, new and lost devices, recovery
   SHARING-CHECKLIST.md     for the family: what they share in Google Photos, marked keep, move or drop
+  HOUSEHOLD-TOOLS.md       the household tools: intake, .env, household record, device pages, passwords
 ```
 
 ## Safety notes
