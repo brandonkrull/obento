@@ -512,10 +512,12 @@ def cmd_init(args):
         "path": path, "name": env.get("PORTAL_TITLE") or "Your household",
     }
     text = example
+    # The replacements go in through a function, so re.sub takes them as they are: a value's backslashes (and
+    # json.dumps' \uXXXX for any accented letter) would otherwise be read as escapes.
     for key, value in replacements.items():
-        text = re.sub(rf'(?m)^{key} = ".*?"', f"{key} = {json.dumps(value)}", text, count=1)
-    text = re.sub(r'(?m)^modules = \[.*\]', f"modules = {json.dumps(mods)}", text, count=1)
-    text = re.sub(r"(?ms)^\[env\]\n.*?(?=^\[|\Z)", f"[env]\n{env_table}\n\n", text, count=1)
+        text = re.sub(rf'(?m)^{key} = ".*?"', lambda _m, k=key, v=value: f"{k} = {json.dumps(v)}", text, count=1)
+    text = re.sub(r'(?m)^modules = \[.*\]', lambda _m: f"modules = {json.dumps(mods)}", text, count=1)
+    text = re.sub(r"(?ms)^\[env\]\n.*?(?=^\[|\Z)", lambda _m: f"[env]\n{env_table}\n\n", text, count=1)
     # The box's secrets already exist: keep them where they are.
     text = re.sub(r"(?ms)^\[secrets\]\n.*?(?=^\[|\Z)",
                   "[secrets]\n# Started from an existing .env: its secrets stay where they are. Fill this in only "
