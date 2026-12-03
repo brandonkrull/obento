@@ -39,7 +39,8 @@ tailnet's name from the Tailscale admin console, and `home.example.com` stands f
 | `ups` | Clean shutdown when a USB-connected UPS runs low, and power alerts | |
 | `domain` | Your own short addresses for every app, and a portal: one page with every app, whether it's up, and the server's CPU, memory, SSD, free space on the hard drives and UPS battery ([Homepage](https://gethomepage.dev)) | `https://<domain>` |
 | `downloads` | A request page for shows and films, which are then downloaded from Usenet into Jellyfin's library with subtitles (Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr); needs `domain` | `https://requests.<domain>` and friends |
-| `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), copied every 30 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
+| `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), copied every 30 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); each account added with one command, `sudo obento mail add`; needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
+| `proton` | Keeps the mail archive current for email that moved to Proton Mail, through [Proton Mail Bridge](https://proton.me/mail/bridge) on the server (a paid Proton plan); needs `mail` | |
 | `pi` | The [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent on the server (and Node.js 22), using a model server of your own | |
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them ([Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) through Tailscale Funnel); off unless you turn it on | `https://tamago.<tailnet>.ts.net:10000/share/...` |
 | `support` | A support account for whoever looks after the server: locked until the family runs `sudo obento support on [hours]`, every session recorded and viewable with `sudo obento support log` | |
@@ -182,6 +183,7 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `domain` | A domain, deSEC | [Below](#domain-your-own-web-addresses-and-a-portal) |
 | `downloads` | `domain`, a Usenet provider and indexer | [Below](#downloads-automatic-tv-and-films) |
 | `mail` | `domain`, an app password per Gmail account (or IMAP password) | [RUNBOOK "Mail archive"](docs/RUNBOOK.md#mail-archive-optional-after-step-6) |
+| `proton` | `mail`, a paid Proton Mail plan | [RUNBOOK "Proton Mail"](docs/RUNBOOK.md#proton-mail-optional-with-the-mail-archive) |
 | `pi` | An OpenAI-compatible model server | Set `PI_URL` and `PI_MODEL` in `.env`; `sudo ./install.sh` writes `~/.pi/agent` for you once |
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
 | `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
@@ -362,11 +364,13 @@ modules/                   the optional parts, one folder each (README.md: what 
   ups/                     NUT config, UPS alerts, the battery gauge's source
   downloads/               Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr; setup.sh connects them
   pi/                      the pi coding agent and Node.js
+  mail/                    the mail archive: Dovecot, Roundcube, the sync; mail.sh is 'obento mail add|list'
+  proton/                  Proton Mail Bridge, built from Proton's own package (Dockerfile)
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
   share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
   support/                 the support account: support.sh (obento support), session recording, tailnet policy template
 scripts/
-  obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|...
+  obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|mail|...
   check.sh                 obento check: read-only health checks, one pass/fail line each
   takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
   drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked

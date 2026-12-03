@@ -56,8 +56,8 @@ if [[ -n "$RESET" ]]; then
 fi
 for person in $(account_people); do
   grep -q "^$person:" "$AUTH/users" && continue
-  read -rsp "New password for $person's mail archive (they sign in as '$person'): " pw1; echo
-  read -rsp "Again: " pw2; echo
+  read -rsp "New password for $person's mail archive (they sign in as '$person'): " pw1 || true; echo
+  read -rsp "Again: " pw2 || true; echo
   [[ -n "$pw1" && "$pw1" == "$pw2" ]] || die "The passwords were empty or didn't match; run this again."
   set_hash "$AUTH/users" "$person" "$(hash_line "$person" "$pw1")"
   unset pw1 pw2
@@ -73,4 +73,6 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   fi
 done
 
-log "Done. Next: import each account's Takeout (mail-import.py), then the first sync (RUNBOOK \"Mail archive\")."
+# 'obento mail add' carries on with the import and the first sync itself.
+[[ -n "${MAIL_SETUP_QUIET:-}" ]] \
+  || log "Done. Next: import each account's Takeout (mail-import.py), then the first sync (RUNBOOK \"Mail archive\")."

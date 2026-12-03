@@ -26,7 +26,8 @@ Commands:
   signups on|off        let new Vaultwarden accounts be created (off again after 'off' or any 'obento up')
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
-  setup <module>        set up a module's apps once they run (downloads, mail; RUNBOOK)
+  setup <module>        set up a module's apps once they run (downloads, mail, proton; RUNBOOK)
+  mail add|list         the mail archive's email accounts: add one in one go, or list them ('obento mail help')
   migrate photos ...    move one person's photos into Immich from Google Takeout, iCloud or a folder; resumable
                         ('obento migrate photos --help'; RUNBOOK step 7)
   report migration <settings.toml> [--out file.html]
@@ -110,6 +111,9 @@ case "$cmd" in
   takeout|drive|access) exec "/opt/obento/scripts/$cmd.sh" "$@" ;;
   version)          sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
                     exec "${sudo[@]}" /opt/obento/scripts/version.sh "$@" ;;
+  mail)             [[ -f /opt/obento/modules/mail/mail.sh ]] || { echo "obento: the mail module isn't installed (RUNBOOK \"Mail archive\")" >&2; exit 2; }
+                    sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
+                    exec "${sudo[@]}" /opt/obento/modules/mail/mail.sh "$@" ;;
   signups)          case "${1:-}" in
                       on)  COMPOSE_ENV=(VAULTWARDEN_SIGNUPS_ALLOWED=true); compose up -d vaultwarden
                            echo "Vaultwarden sign-ups are ON. Create the accounts, then run: obento signups off" ;;

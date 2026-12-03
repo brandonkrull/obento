@@ -91,7 +91,7 @@ Immich on the new phone uploads only the photos the server doesn't have yet.
 | OpenCloud (files) | **Admin settings → Users** |
 | Bitwarden (passwords) | `obento signups on` on the server, they create their account, then `obento signups off` |
 | Jellyfin (films and TV) | **Dashboard → Users → +** |
-| Mail archive | A line in `~/obento/mail-accounts` ([RUNBOOK: Mail archive](RUNBOOK.md#mail-archive-optional-after-step-6)) |
+| Mail archive | `sudo obento mail add <name> <their address>` ([RUNBOOK: Mail archive](RUNBOOK.md#mail-archive-optional-after-step-6)) |
 
 **Someone without Tailscale** (grandparents, friends) only needs a link: in Immich, share the album or photos
 with **Share → Create link**. With the `share` module, the link opens anywhere
