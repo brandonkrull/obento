@@ -4,5 +4,9 @@ mail-accounts
 missing.txt
 __pycache__/
 .env.bak-*
+# A household's intake belongs in the operator's records (docs/HOUSEHOLD-TOOLS.md), never here
+intake.toml
+household/*.toml
+!household/intake.example.toml
 # Agents' notes about one server (see AGENTS.md "Memory"); never published
 MEMORY.md
