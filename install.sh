@@ -58,9 +58,35 @@ apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   zfsutils-linux smartmontools sanoid restic \
   curl jq unattended-upgrades ufw lm-sensors e2fsprogs python3 ca-certificates \
-  libnss-resolve neovim rclone
+  libnss-resolve neovim
 # Installing libnss-resolve restarts systemd-resolved; wait for DNS before downloading anything else.
 for _ in {1..30}; do getent hosts download.docker.com >/dev/null && break; sleep 1; done
+
+# rclone from rclone.org, pinned and checksummed: Ubuntu's 1.60 takes OpenCloud's background processing of an
+# upload for a failed upload, and lacks its upload protocol. Replaces Ubuntu's package; your remotes in
+# ~/.config/rclone stay as they are.
+RCLONE_VERSION=1.76.0
+if [[ "$(rclone version 2>/dev/null | head -1)" != "rclone v$RCLONE_VERSION" ]]; then
+  arch="$(dpkg --print-architecture)"
+  case "$arch" in
+    amd64) sum=9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9 ;;
+    arm64) sum=c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c ;;
+    *)     sum="" ;;
+  esac
+  if [[ -n "$sum" ]]; then
+    log "rclone $RCLONE_VERSION (from rclone.org)"
+    tmp="$(mktemp -d)"
+    deb="$tmp/rclone-v$RCLONE_VERSION-linux-$arch.deb"
+    curl -fsSL -o "$deb" "https://downloads.rclone.org/v$RCLONE_VERSION/rclone-v$RCLONE_VERSION-linux-$arch.deb"
+    echo "$sum  $deb" | sha256sum -c --quiet || die "rclone download doesn't match its checksum"
+    chmod 755 "$tmp"; chmod 644 "$deb"   # apt reads it as the _apt user
+    apt-get install -y "$deb"
+    rm -rf "$tmp"
+  else
+    warn "No pinned rclone for $arch; using Ubuntu's (older) package."
+    apt-get install -y rclone
+  fi
+fi
 
 log "Docker (official repo)"
 if ! command -v docker >/dev/null; then

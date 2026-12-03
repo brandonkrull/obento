@@ -88,7 +88,7 @@ case, 2× WD Ultrastar HC550 18 TB (recertified), APC BE600M1 UPS.
 | Optional | A free ntfy.sh account and access token | Emailing high and urgent alerts |
 | `domain` module | A domain you own and a free [deSEC](https://desec.io) account | Addresses like `photos.home.example.com` |
 | `downloads` module | A Usenet provider and an indexer (both paid) | Where shows and films come from |
-| Optional | A Google Cloud OAuth client | Importing Google Drive into OpenCloud ([RUNBOOK step 8](docs/RUNBOOK.md#8-import-google-drive-into-opencloud)) |
+| Optional | A Google Cloud OAuth client (`GDRIVE_CLIENT_ID`; one for every server you install, or your own) | Fetching Takeout exports from Google Drive and importing Drive into OpenCloud ([RUNBOOK step 8](docs/RUNBOOK.md#8-import-google-drive-into-opencloud)) |
 
 **A computer to work from**, to write the USB installer, SSH into the server and keep your copy of this repo.
 The guides assume a Mac; any computer with SSH works.
@@ -98,8 +98,9 @@ The guides assume a Mac; any computer with SSH works.
 `install.sh` is meant for a machine that does nothing else. Run it on a fresh Ubuntu install, not on a computer
 you already use for other things. It runs as root and:
 
-- **Installs** Docker (from Docker's own repository), Tailscale, ZFS, smartmontools, sanoid, restic, rclone and
-  a few tools, plus what each module needs (NUT for `ups`).
+- **Installs** Docker (from Docker's own repository), Tailscale, ZFS, smartmontools, sanoid, restic, rclone (a
+  pinned, checksummed release from rclone.org, replacing Ubuntu's older one) and a few tools, plus what each
+  module needs (NUT for `ups`).
 - **Locks down access**: SSH by key only (once a key is present), and a firewall (ufw) that allows only the
   home network (`192.168.0.0/16`, `10.0.0.0/8`) and the tailnet.
 - **Turns on automatic updates** (Ubuntu, Docker, Tailscale) and holds the kernel packages, so kernels are
@@ -257,7 +258,7 @@ drive that hasn't been tested.
 | Burn-in | [4](docs/RUNBOOK.md#4-drives-arrive--burn-in-3-days) | `burnin.sh` writes and reads every sector of each new drive and compares SMART before and after (~3 days for 18 TB) |
 | Pool | [5](docs/RUNBOOK.md#5-create-the-pool) | `create-pool.sh` builds the ZFS mirror `tank` from two drives that passed burn-in |
 | Move data | [6](docs/RUNBOOK.md#6-move-immich-vaultwarden-opencloud-and-media-onto-the-pool) | Copy photos, passwords, files and media to `/tank`, check the copy, point `.env` at the new paths |
-| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | Google Photos into Immich, checked independently by `verify-takeout.py`; Google Drive into OpenCloud with rclone |
+| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | `obento takeout pull` fetches the Takeout from Google Drive and tests every zip; Google Photos into Immich, checked independently by `verify-takeout.py`; Google Drive into OpenCloud with `obento drive upload`, checked file by file. `obento access` keeps the list of what the imports opened, and closes it afterwards |
 | Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check |
 | Sign-off | [Before deleting](docs/RUNBOOK.md#before-anything-is-deleted-from-google) | A sharing audit (Drive listed by `obento report sharing`, Photos by [checklist](docs/SHARING-CHECKLIST.md)), then a printed verification report the family signs (`obento report migration`): per person, photos, files and mail found in Google, kept at home, and why anything isn't. Only then cancel the Google subscription |
 
@@ -291,6 +292,9 @@ obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
 obento report migration|sharing ...   # the family's verification report; Drive sharing lists
+obento takeout pull <who> # fetch a Google Takeout from Google Drive, test every zip (RUNBOOK step 7)
+obento drive upload ...   # upload a Google Drive copy into OpenCloud and check it (RUNBOOK step 8)
+obento access list|close  # what an import opened (tokens, zips, shares), and closing it afterwards
 obento apps               # list app names;  obento help for everything
 ```
 
@@ -342,6 +346,9 @@ modules/                   the optional parts, one folder each (README.md: what 
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
 scripts/
   obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|modules|setup|...
+  takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
+  drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
+  access.sh                obento access: the list of temporary access opened for a migration, and closing it
   modules.sh               which modules are on, their addresses, routes, portal tiles and compose files
   burnin.sh                SMART + badblocks burn-in for new/recertified drives (DESTRUCTIVE)
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)

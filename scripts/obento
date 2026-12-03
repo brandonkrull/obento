@@ -29,6 +29,9 @@ Commands:
                         the family's verification report: Google vs home for photos, files and mail
   report sharing <remote:> [--person name]
                         what a Google Drive shares and what's shared with it, for keep/move/drop
+  takeout pull|test     get a Google Takeout from a cloud drive, waiting for its parts; test zips
+  drive connect|upload  connect someone's Google Drive (read-only); upload a folder into OpenCloud
+  access list|close     what was opened for a migration (shares, ports, tokens, zips), and closing it
   help                  show this help
 
 Runs docker compose with sudo from /opt/obento/compose, so it uses the live settings in
@@ -93,6 +96,7 @@ case "$cmd" in
   report)           r="${1:-}"
                     [[ $r == migration || $r == sharing ]] || { echo "obento: use 'obento report migration <settings.toml>' or 'obento report sharing <remote:>'" >&2; exit 2; }
                     exec python3 -I "/opt/obento/scripts/$r-report.py" "${@:2}" ;;
+  takeout|drive|access) exec "/opt/obento/scripts/$cmd.sh" "$@" ;;
   signups)          case "${1:-}" in
                       on)  COMPOSE_ENV=(VAULTWARDEN_SIGNUPS_ALLOWED=true); compose up -d vaultwarden
                            echo "Vaultwarden sign-ups are ON. Create the accounts, then run: obento signups off" ;;
