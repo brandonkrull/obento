@@ -8,7 +8,7 @@ services:
   dovecot:
     container_name: dovecot
     # Pinned: Dovecot's settings change between releases. Read the release notes before raising it.
-    image: dovecot/dovecot:2.4.4
+    image: ${OBENTO_IMAGE_DOVECOT:-dovecot/dovecot:2.4.4}
     volumes:
       # Runs as 1000:1000 (vmail in the image), which owns MAIL_LOCATION (install.sh).
       - ${MAIL_LOCATION:-/srv/mail/data}:/srv/vmail
@@ -26,7 +26,7 @@ services:
   # Webmail for the archive at https://mail.<APPS_DOMAIN>, signing in with the archive's own passwords.
   roundcube:
     container_name: roundcube
-    image: roundcube/roundcubemail:1.7.x-apache
+    image: ${OBENTO_IMAGE_ROUNDCUBE:-roundcube/roundcubemail:1.7.x-apache}
     environment:
       ROUNDCUBEMAIL_DEFAULT_HOST: dovecot
       ROUNDCUBEMAIL_DEFAULT_PORT: "31143"

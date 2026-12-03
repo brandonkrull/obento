@@ -39,7 +39,7 @@ Everything is optional except `module.conf`.
 | File | What it is | Used by |
 |---|---|---|
 | `module.conf` | `DESCRIPTION`, `NEEDS` (other modules), `HOSTS` (`<name>:<app>:<localhost port>`; `@` is `APPS_DOMAIN` itself), `TCP_HOSTS` (`<name>:<app>:<Traefik entrypoint>:<localhost port>` for addresses that aren't web pages, with TLS added by Traefik; the entrypoint is in `modules/domain/compose.yml`), `SERVE` (Tailscale serve `<https port>:<local port>` without `domain`), `PORTAL_LAYOUT` (`<group>:<columns>` for a new portal group) | `scripts/modules.sh` |
-| `compose.yml` | The module's apps. Added after `compose/docker-compose.yml`, so paths are relative to `compose/` and `${...}` settings come from the same `.env` | `obento` |
+| `compose.yml` | The module's apps. Added after `compose/docker-compose.yml`, so paths are relative to `compose/` and `${...}` settings come from the same `.env`. Write each image as `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}` (service name in capitals, `-` as `_`), so `compose/versions.env` can pin it | `obento` |
 | `install.sh` | Server setup for the module (folders, config files, system services), sourced by `install.sh` with its helpers (`install_conf`, `restart_if_stale`, `log`, `warn`, `host_name`, `module_on`); `MODULE_DIR` is the installed copy of the folder | `install.sh` |
 | `portal.yaml` | Portal tiles, as Homepage groups. Groups with the same name are merged, in module order (core first). In links, `@<name>@` becomes the address name | `domain` |
 | `setup.sh` | Connects the module's apps once they run (`sudo obento setup <module>`); safe to re-run | `obento setup` |

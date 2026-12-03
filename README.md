@@ -113,6 +113,7 @@ you already use for other things. It runs as root and:
 - **Adds systemd timers and alerts**: drive health (smartd), ZFS events (ZED), scrubs, capacity checks, a
   weekly report and cleanup, backups once you set them up, and clean app shutdown.
 - **Publishes the apps on your tailnet** with `tailscale serve`, or through Traefik with the `domain` module.
+  Given a one-time auth key (`TAILSCALE_AUTHKEY`), it joins the tailnet first, then deletes the key.
 
 It never touches the hard drives: wiping and pooling them are separate scripts you run yourself. It's safe to
 run again; it only changes what differs.
@@ -125,6 +126,8 @@ The [runbook](docs/RUNBOOK.md) is the step-by-step guide; this is the shape of i
    computer.
 2. **Install Ubuntu Server 24.04 LTS** on the SSD with OpenSSH enabled, get it online and add your SSH key.
    Leave the hard drives alone. → [RUNBOOK step 1](docs/RUNBOOK.md#1-install-ubuntu-server-2404-lts)
+   Setting up several servers? `scripts/make-autoinstall.sh` writes a second USB stick that does this step
+   unattended, with the newer kernel and your fork cloned. → [RUNBOOK "Unattended install"](docs/RUNBOOK.md#unattended-install)
 3. **Get your fork onto the server** at `~/obento` (`git clone`, or `rsync` from your computer), then copy the
    settings file and fill it in. Every `change-me` value needs a real one; `.env.example` explains each setting.
    Choose your [modules](#modules) in `MODULES`; it starts as `opencloud,ups`. → [RUNBOOK step 2](docs/RUNBOOK.md#2-bootstrap)
@@ -135,7 +138,8 @@ The [runbook](docs/RUNBOOK.md) is the step-by-step guide; this is the shape of i
    ```
 
 4. **Install, join your tailnet, and install again.** The second run sets up HTTPS, which needs Tailscale
-   connected first.
+   connected first. With a one-time Tailscale auth key in `TAILSCALE_AUTHKEY`, a single `sudo ./install.sh`
+   does all three ([RUNBOOK step 2](docs/RUNBOOK.md#2-bootstrap)).
 
    ```bash
    sudo ./install.sh
@@ -288,6 +292,7 @@ obento restart [app...]
 obento status
 obento logs -f [app...]
 obento upgrade [app...]   # download newer app versions, restart what changed
+obento version            # the obento commit and exact app versions running
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
@@ -322,6 +327,9 @@ The scripts run as root from systemd, so they run from a root-owned copy that on
 secrets live where only root can read them. Keep `~/obento/.env` at `chmod 600`; it's listed in `.gitignore`,
 so it never ends up in your fork.
 
+Looking after more than one server: update one first, then pin the others to exactly what it runs
+([RUNBOOK "Updating several servers"](docs/RUNBOOK.md#updating-several-servers-canary-first)).
+
 Drive replacement, restore tests and manual kernel updates are in the
 [runbook's operations sections](docs/RUNBOOK.md#quarterly-restore-test).
 
@@ -336,6 +344,7 @@ mail-accounts.example      email accounts for the mail archive; copy to mail-acc
 migration-report.example.toml  where each person's exports and home copies are, and the family's decisions,
                            for the verification report; copy to migration-report.toml
 compose/docker-compose.yml the core apps
+compose/versions.env       optional: exact app versions for every server ('obento version --freeze')
 modules/                   the optional parts, one folder each (README.md: what a module holds)
   core/                    always on: the core apps' addresses and portal tiles
   domain/                  Traefik, the portal (homepage/: its look)
@@ -345,10 +354,13 @@ modules/                   the optional parts, one folder each (README.md: what 
   pi/                      the pi coding agent and Node.js
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
 scripts/
-  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|modules|setup|...
   takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
   drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
   access.sh                obento access: the list of temporary access opened for a migration, and closing it
+  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|version|modules|setup|...
+  make-autoinstall.sh      unattended Ubuntu install onto the system SSD: files for a CIDATA USB stick (run on your computer)
+  tailscale.sh             joins the tailnet during install.sh with a one-time auth key
+  version.sh               'obento version': what this server runs; --freeze writes compose/versions.env's contents
   modules.sh               which modules are on, their addresses, routes, portal tiles and compose files
   burnin.sh                SMART + badblocks burn-in for new/recertified drives (DESTRUCTIVE)
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
@@ -369,6 +381,7 @@ household/                 for installing it for a family (run on the operator's
 config/
   systemd/                 timers: backup, verify, capacity, scrub, health, maintenance; clean app shutdown
   smartd.conf  sanoid.conf  52obento-unattended  docker-daemon.json  sshd-hardening.conf
+  autoinstall-user-data.yaml  the unattended install, filled in by scripts/make-autoinstall.sh
 docs/
   RUNBOOK.md               step by step: install → apps → burn-in → pool → migrate → imports → backup → ops
   DRIVE-PLAN.md            why the storage is set up this way (incl. the Akita NAS lessons)
@@ -385,6 +398,9 @@ Read each script before you run it. In particular:
 
 - **`burnin.sh` erases the drive you give it**, completely. It only accepts `/dev/disk/by-id/...` paths, so
   check the model and serial number in the name against the drive you mean.
+- **The unattended install erases the SSD you give `make-autoinstall.sh`.** It takes only a
+  `/dev/disk/by-id/nvme-...` name, finds the disk by its serial number, and stops if that disk isn't there,
+  isn't an NVMe SSD or holds part of a ZFS pool. Read the name off the server; never guess it.
 - **`create-pool.sh` builds the pool on the two drives you name.** Point it only at the new, burned-in drives;
   it refuses drives without a burn-in PASS and won't touch an existing pool, but it can't know which drives you
   meant.

@@ -9,7 +9,7 @@ services:
   # /data/Shows or /data/Movies instantly instead of being copied. Runs as 1000:1000, like OpenCloud.
   sabnzbd:
     container_name: sabnzbd
-    image: lscr.io/linuxserver/sabnzbd:latest
+    image: ${OBENTO_IMAGE_SABNZBD:-lscr.io/linuxserver/sabnzbd:latest}
     environment: &arr-env
       PUID: "1000"
       PGID: "1000"
@@ -26,7 +26,7 @@ services:
 
   prowlarr:
     container_name: prowlarr
-    image: lscr.io/linuxserver/prowlarr:latest
+    image: ${OBENTO_IMAGE_PROWLARR:-lscr.io/linuxserver/prowlarr:latest}
     environment: *arr-env
     volumes:
       - ${SSD_DATA}/prowlarr:/config
@@ -36,7 +36,7 @@ services:
 
   sonarr:
     container_name: sonarr
-    image: lscr.io/linuxserver/sonarr:latest
+    image: ${OBENTO_IMAGE_SONARR:-lscr.io/linuxserver/sonarr:latest}
     environment: *arr-env
     volumes:
       - ${SSD_DATA}/sonarr:/config
@@ -47,7 +47,7 @@ services:
 
   radarr:
     container_name: radarr
-    image: lscr.io/linuxserver/radarr:latest
+    image: ${OBENTO_IMAGE_RADARR:-lscr.io/linuxserver/radarr:latest}
     environment: *arr-env
     volumes:
       - ${SSD_DATA}/radarr:/config
@@ -60,7 +60,7 @@ services:
   # media folder at /data like they do, so their paths need no translating.
   bazarr:
     container_name: bazarr
-    image: lscr.io/linuxserver/bazarr:latest
+    image: ${OBENTO_IMAGE_BAZARR:-lscr.io/linuxserver/bazarr:latest}
     environment: *arr-env
     volumes:
       - ${SSD_DATA}/bazarr:/config
@@ -71,7 +71,7 @@ services:
 
   seerr:
     container_name: seerr
-    image: ghcr.io/seerr-team/seerr:latest   # the merged Overseerr/Jellyseerr; runs as UID 1000
+    image: ${OBENTO_IMAGE_SEERR:-ghcr.io/seerr-team/seerr:latest}   # the merged Overseerr/Jellyseerr; runs as UID 1000
     init: true
     environment:
       TZ: ${TZ}

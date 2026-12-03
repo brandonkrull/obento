@@ -21,6 +21,7 @@ Commands:
   logs [-f] [app...]    show recent logs; -f keeps following
   update                get the latest setup: git pull in your repo, then sudo ./install.sh
   upgrade [app...]      download newer app versions (images), then restart what changed
+  version [--freeze]    obento commit and exact app images running; --freeze prints them as pins (RUNBOOK)
   signups on|off        let new Vaultwarden accounts be created (off again after 'off' or any 'obento up')
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
@@ -47,6 +48,8 @@ compose() {
   if [[ -f "$COMPOSE_DIR/files" ]]; then
     while read -r f; do files+=(-f "$f"); done < "$COMPOSE_DIR/files"
   fi
+  # Pinned app versions, when install.sh put them here (RUNBOOK "Updating several servers"); .env still wins.
+  [[ -f "$COMPOSE_DIR/versions.env" ]] && files+=(--env-file "$COMPOSE_DIR/versions.env" --env-file "$COMPOSE_DIR/.env")
   # env passes settings through sudo; compose prefers them over .env.
   (cd "$COMPOSE_DIR" && "${sudo[@]}" env "${COMPOSE_ENV[@]}" docker compose "${files[@]}" "$@")
 }
@@ -97,6 +100,8 @@ case "$cmd" in
                     [[ $r == migration || $r == sharing ]] || { echo "obento: use 'obento report migration <settings.toml>' or 'obento report sharing <remote:>'" >&2; exit 2; }
                     exec python3 -I "/opt/obento/scripts/$r-report.py" "${@:2}" ;;
   takeout|drive|access) exec "/opt/obento/scripts/$cmd.sh" "$@" ;;
+  version)          sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
+                    exec "${sudo[@]}" /opt/obento/scripts/version.sh "$@" ;;
   signups)          case "${1:-}" in
                       on)  COMPOSE_ENV=(VAULTWARDEN_SIGNUPS_ALLOWED=true); compose up -d vaultwarden
                            echo "Vaultwarden sign-ups are ON. Create the accounts, then run: obento signups off" ;;

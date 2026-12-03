@@ -1,0 +1,105 @@
+#cloud-config
+# Ubuntu Server 24.04 unattended install for an obento server: RUNBOOK step 1 and the kernel part of step 2
+# without the keyboard. Don't edit the @...@ values here: scripts/make-autoinstall.sh fills them in and writes
+# user-data, meta-data and the repo bundle for a second USB stick named CIDATA (RUNBOOK "Unattended install").
+autoinstall:
+  version: 1
+  # The installer asks "Continue with autoinstall?" on the screen before erasing anything. Keep it that way:
+  # it's the last look before the system disk is wiped.
+  refresh-installer:
+    update: false
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: '@TIMEZONE@'
+  source:
+    id: ubuntu-server
+  # Ethernet, asking for its address with the port's MAC, so the router's address reservation (made by MAC)
+  # matches. networkd's default client ID doesn't, and the server then gets a different address.
+  network:
+    version: 2
+    ethernets:
+      wired:
+        match:
+          name: '@NIC@'
+        dhcp4: true
+        dhcp-identifier: mac
+  # Without a network during the install (this board's Ethernet needs the newer kernel), install from the
+  # stick alone; updates come later from the automatic updates.
+  apt:
+    geoip: false
+    fallback: offline-install
+  updates: security
+  # The system SSD only, found by its serial number (from the /dev/disk/by-id name given to
+  # make-autoinstall.sh). If no disk has that serial, the install stops instead of picking another disk.
+  # LVM like the installer's default layout, but the root volume uses the whole SSD.
+  storage:
+    layout:
+      name: lvm
+      sizing-policy: all
+      match:
+        serial: '@SERIAL@'
+  # The newer (HWE) kernel: it sees the RTL8125 Ethernet port and the iGPU (RUNBOOK step 1). Held afterwards,
+  # like install.sh does, so kernels are only upgraded by hand (RUNBOOK "Kernel updates").
+  kernel:
+    flavor: hwe
+  identity:
+    hostname: '@HOSTNAME@'
+    username: '@USERNAME@'
+    realname: '@USERNAME@'
+    # For sudo at the keyboard; SSH accepts the key only.
+    password: '@PASSWORD_HASH@'
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - '@SSH_KEY@'
+  # Before anything is erased: the disk named by its by-id path must exist, be a whole NVMe disk, and hold no
+  # ZFS pool member. Otherwise stop (the hard drives must never be touched).
+  early-commands:
+    - |
+      d='@DISK_ID@'
+      [ -b "$d" ] || { echo "obento: $d isn't here; not installing" >&2; exit 1; }
+      dev="$(readlink -f "$d")"
+      case "$dev" in
+        /dev/nvme*n*p*) echo "obento: $d is a partition, not a disk; not installing" >&2; exit 1 ;;
+        /dev/nvme*n*) ;;
+        *) echo "obento: $d is $dev, not an NVMe SSD; not installing" >&2; exit 1 ;;
+      esac
+      if lsblk -nro FSTYPE "$dev" | grep -qx zfs_member; then
+        echo "obento: $dev holds part of a ZFS pool; not installing" >&2; exit 1
+      fi
+      echo "obento: installing onto $d ($dev, $(lsblk -dnro SIZE,MODEL "$dev"))"
+  late-commands:
+    - curtin in-target -- apt-mark hold linux-image-generic linux-headers-generic linux-generic linux-image-generic-hwe-24.04 linux-headers-generic-hwe-24.04 linux-generic-hwe-24.04
+    # The repo bundle from the CIDATA stick, for the first boot to clone (the user only exists from then on).
+    - |
+      mkdir -p /run/obento-seed /target/var/lib/obento-seed
+      chmod 700 /target/var/lib/obento-seed
+      for label in CIDATA cidata; do
+        [ -e "/dev/disk/by-label/$label" ] || continue
+        if mount -o ro "/dev/disk/by-label/$label" /run/obento-seed; then
+          [ -f /run/obento-seed/obento.bundle ] && cp /run/obento-seed/obento.bundle /target/var/lib/obento-seed/
+          umount /run/obento-seed
+        fi
+        break
+      done
+      true
+  # Applied by cloud-init on the first boot, after the user exists: clone the repo to ~/obento from the bundle
+  # (or from the repo's address when there was no bundle), with the repo's address as origin for 'obento update'.
+  user-data:
+    runcmd:
+      - - sh
+        - -c
+        - |
+          u='@USERNAME@'; url='@REPO_URL@'; b=/var/lib/obento-seed/obento.bundle
+          [ -e "/home/$u/obento" ] && exit 0
+          src="$url"; [ -f "$b" ] && { chown -R "$u" /var/lib/obento-seed; src="$b"; }
+          if sudo -u "$u" git clone "$src" "/home/$u/obento"; then
+            sudo -u "$u" git -C "/home/$u/obento" remote set-url origin "$url"
+            rm -rf /var/lib/obento-seed
+          else
+            echo "obento: couldn't clone the repo; clone it to ~/obento by hand (RUNBOOK step 2)" | logger -t obento
+          fi
+  # Off when done: take both USB sticks out, then power on.
+  shutdown: poweroff
