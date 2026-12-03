@@ -1,0 +1,42 @@
+{
+  "groups": {
+    "group:family": ["parent-one@example.com", "parent-two@example.com"],
+    "group:family-admins": ["parent-one@example.com"],
+    "group:obento-support": ["support@obento.example"]
+  },
+  "tagOwners": {
+    "tag:obento": ["group:family-admins"]
+  },
+  "grants": [
+    {
+      "src": ["group:family"],
+      "dst": ["tag:obento"],
+      "ip": ["*"]
+    },
+    {
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "ip": ["*"]
+    },
+    {
+      "src": ["group:obento-support"],
+      "dst": ["tag:obento"],
+      "ip": ["tcp:22"]
+    }
+  ],
+  "ssh": [
+    {
+      "action": "check",
+      "src": ["group:family-admins"],
+      "dst": ["tag:obento"],
+      "users": ["family-admin"]
+    },
+    {
+      "action": "check",
+      "checkPeriod": "1h",
+      "src": ["group:obento-support"],
+      "dst": ["tag:obento"],
+      "users": ["obento-support"]
+    }
+  ]
+}

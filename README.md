@@ -3,7 +3,8 @@
 Everything a family home server needs, packed into one box. obento turns a fresh **Ubuntu Server 24.04 LTS**
 install into a home server for photos, passwords, files, media and network-wide ad blocking, with drive-health
 alerts, snapshots and off-site backup. Nothing is published to the internet: everyone reaches the apps through
-**Tailscale**, a private network (a "tailnet") that joins your own devices wherever they are.
+**Tailscale**, a private network (a "tailnet") that joins your own devices wherever they are. The one optional
+exception is the `share` module, which publishes a page for Immich share links and nothing else.
 
 It's a set of Bash scripts, Docker Compose files and configuration, not a product: you run one install script
 on a machine you own, then manage the apps with the `obento` command. Expect to be comfortable with SSH and a
@@ -40,6 +41,8 @@ tailnet's name from the Tailscale admin console, and `home.example.com` stands f
 | `downloads` | A request page for shows and films, which are then downloaded from Usenet into Jellyfin's library with subtitles (Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr); needs `domain` | `https://requests.<domain>` and friends |
 | `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), copied every 30 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
 | `pi` | The [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent on the server (and Node.js 22), using a model server of your own | |
+| `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them ([Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) through Tailscale Funnel); off unless you turn it on | `https://tamago.<tailnet>.ts.net:10000/share/...` |
+| `support` | A support account for whoever looks after the server: locked until the family runs `sudo obento support on [hours]`, every session recorded and viewable with `sudo obento support log` | |
 | `shell` | A nicer terminal on the server: the [Starship](https://starship.rs) prompt with the server's name in red, fuzzy history search (Ctrl-R), `z` to jump to folders, `ls` and `cat` with colours | |
 
 Without `domain`, the HTTPS addresses come from `tailscale serve` and work only inside your tailnet; AdGuard and
@@ -84,11 +87,11 @@ case, 2× WD Ultrastar HC550 18 TB (recertified), APC BE600M1 UPS.
 |---|---|---|
 | Required | A [Tailscale](https://tailscale.com) account (the free plan is enough), with **HTTPS Certificates** turned on (admin console, DNS page) | Private access from every device, and HTTPS for the apps |
 | Required | An ntfy topic: a long random name on ntfy.sh, or your own ntfy server | Where every alert goes; subscribe to it in the ntfy phone app |
-| Recommended | A [Backblaze B2](https://www.backblaze.com/cloud-storage) bucket and an application key for it | Off-site backup |
+| Recommended | A [Backblaze B2](https://www.backblaze.com/cloud-storage) bucket and an application key for it (`scripts/b2-setup.sh` makes one that can't delete backups) | Off-site backup |
 | Optional | A free ntfy.sh account and access token | Emailing high and urgent alerts |
 | `domain` module | A domain you own and a free [deSEC](https://desec.io) account | Addresses like `photos.home.example.com` |
 | `downloads` module | A Usenet provider and an indexer (both paid) | Where shows and films come from |
-| Optional | A Google Cloud OAuth client | Importing Google Drive into OpenCloud ([RUNBOOK step 8](docs/RUNBOOK.md#8-import-google-drive-into-opencloud)) |
+| Optional | A Google Cloud OAuth client (`GDRIVE_CLIENT_ID`; one for every server you install, or your own) | Fetching Takeout exports from Google Drive and importing Drive into OpenCloud ([RUNBOOK step 8](docs/RUNBOOK.md#8-import-google-drive-into-opencloud)) |
 
 **A computer to work from**, to write the USB installer, SSH into the server and keep your copy of this repo.
 The guides assume a Mac; any computer with SSH works.
@@ -98,8 +101,9 @@ The guides assume a Mac; any computer with SSH works.
 `install.sh` is meant for a machine that does nothing else. Run it on a fresh Ubuntu install, not on a computer
 you already use for other things. It runs as root and:
 
-- **Installs** Docker (from Docker's own repository), Tailscale, ZFS, smartmontools, sanoid, restic, rclone and
-  a few tools, plus what each module needs (NUT for `ups`).
+- **Installs** Docker (from Docker's own repository), Tailscale, ZFS, smartmontools, sanoid, restic, rclone (a
+  pinned, checksummed release from rclone.org, replacing Ubuntu's older one) and a few tools, plus what each
+  module needs (NUT for `ups`).
 - **Locks down access**: SSH by key only (once a key is present), and a firewall (ufw) that allows only the
   home network (`192.168.0.0/16`, `10.0.0.0/8`) and the tailnet.
 - **Turns on automatic updates** (Ubuntu, Docker, Tailscale) and holds the kernel packages, so kernels are
@@ -112,6 +116,7 @@ you already use for other things. It runs as root and:
 - **Adds systemd timers and alerts**: drive health (smartd), ZFS events (ZED), scrubs, capacity checks, a
   weekly report and cleanup, backups once you set them up, and clean app shutdown.
 - **Publishes the apps on your tailnet** with `tailscale serve`, or through Traefik with the `domain` module.
+  Given a one-time auth key (`TAILSCALE_AUTHKEY`), it joins the tailnet first, then deletes the key.
 
 It never touches the hard drives: wiping and pooling them are separate scripts you run yourself. It's safe to
 run again; it only changes what differs.
@@ -124,6 +129,8 @@ The [runbook](docs/RUNBOOK.md) is the step-by-step guide; this is the shape of i
    computer.
 2. **Install Ubuntu Server 24.04 LTS** on the SSD with OpenSSH enabled, get it online and add your SSH key.
    Leave the hard drives alone. → [RUNBOOK step 1](docs/RUNBOOK.md#1-install-ubuntu-server-2404-lts)
+   Setting up several servers? `scripts/make-autoinstall.sh` writes a second USB stick that does this step
+   unattended, with the newer kernel and your fork cloned. → [RUNBOOK "Unattended install"](docs/RUNBOOK.md#unattended-install)
 3. **Get your fork onto the server** at `~/obento` (`git clone`, or `rsync` from your computer), then copy the
    settings file and fill it in. Every `change-me` value needs a real one; `.env.example` explains each setting.
    Choose your [modules](#modules) in `MODULES`; it starts as `opencloud,ups`. → [RUNBOOK step 2](docs/RUNBOOK.md#2-bootstrap)
@@ -134,7 +141,8 @@ The [runbook](docs/RUNBOOK.md) is the step-by-step guide; this is the shape of i
    ```
 
 4. **Install, join your tailnet, and install again.** The second run sets up HTTPS, which needs Tailscale
-   connected first.
+   connected first. With a one-time Tailscale auth key in `TAILSCALE_AUTHKEY`, a single `sudo ./install.sh`
+   does all three ([RUNBOOK step 2](docs/RUNBOOK.md#2-bootstrap)).
 
    ```bash
    sudo ./install.sh
@@ -174,6 +182,8 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `mail` | `domain`, an app password per Gmail account (or IMAP password) | [RUNBOOK "Mail archive"](docs/RUNBOOK.md#mail-archive-optional-after-step-6) |
 | `pi` | An OpenAI-compatible model server | Set `PI_URL` and `PI_MODEL` in `.env`; `sudo ./install.sh` writes `~/.pi/agent` for you once |
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
+| `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
+| `support` | | [RUNBOOK "Support access"](docs/RUNBOOK.md#support-access-optional), with a tailnet policy template |
 
 ### domain: your own web addresses and a portal
 
@@ -257,8 +267,9 @@ drive that hasn't been tested.
 | Burn-in | [4](docs/RUNBOOK.md#4-drives-arrive--burn-in-3-days) | `burnin.sh` writes and reads every sector of each new drive and compares SMART before and after (~3 days for 18 TB) |
 | Pool | [5](docs/RUNBOOK.md#5-create-the-pool) | `create-pool.sh` builds the ZFS mirror `tank` from two drives that passed burn-in |
 | Move data | [6](docs/RUNBOOK.md#6-move-immich-vaultwarden-opencloud-and-media-onto-the-pool) | Copy photos, passwords, files and media to `/tank`, check the copy, point `.env` at the new paths |
-| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | Each person's Google Photos (Takeout) or iCloud photos into their own Immich account with `obento migrate photos`, which retries, uploads Takeout's extensionless Live Photo clips and checks the result independently; Google Drive into OpenCloud with rclone |
-| Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check. Only then cancel the Google subscription |
+| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | `obento takeout pull` fetches the Takeout from Google Drive and tests every zip; each person's Google Photos (Takeout) or iCloud photos into their own Immich account with `obento migrate photos`, which retries, uploads Takeout's extensionless Live Photo clips and checks the result independently with `verify-takeout.py`; Google Drive into OpenCloud with `obento drive upload`, checked file by file. `obento access` keeps the list of what the imports opened, and closes it afterwards |
+| Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check |
+| Sign-off | [Before deleting](docs/RUNBOOK.md#before-anything-is-deleted-from-google) | A sharing audit (Drive listed by `obento report sharing`, Photos by [checklist](docs/SHARING-CHECKLIST.md)), then a printed verification report the family signs (`obento report migration`): per person, photos, files and mail found in Google, kept at home, and why anything isn't. Only then cancel the Google subscription |
 
 ## Setting up devices
 
@@ -269,6 +280,11 @@ default ([RUNBOOK](docs/RUNBOOK.md#ad-blocking-for-the-whole-network), step 5).
 
 [docs/HANDOVER.md](docs/HANDOVER.md) is for the day the person who runs the server can't: what to share with
 another adult now, accounts for new people, lost devices, and getting everything back from the off-site backup.
+
+[docs/HOUSEHOLD-TOOLS.md](docs/HOUSEHOLD-TOOLS.md) covers the tools in `household/` for setting it up for a
+family: a setup page per person with QR codes for each app and address, the printed household record (the
+emergency sheet filled in from the settings, never saved), a scripted password import that destroys the export
+files, and the `.env` generated from an intake form.
 
 ## Day to day
 
@@ -281,10 +297,16 @@ obento restart [app...]
 obento status
 obento logs -f [app...]
 obento upgrade [app...]   # download newer app versions, restart what changed
+obento version            # the obento commit and exact app versions running
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
 obento migrate photos --person <name> --from takeout|icloud ...  # one person's photos into Immich (RUNBOOK 7)
+obento report migration|sharing ...   # the family's verification report; Drive sharing lists
+obento takeout pull <who> # fetch a Google Takeout from Google Drive, test every zip (RUNBOOK step 7)
+obento drive upload ...   # upload a Google Drive copy into OpenCloud and check it (RUNBOOK step 8)
+obento access list|close  # what an import opened (tokens, zips, shares), and closing it afterwards
+sudo obento support on 4  # let the support account in for 4 hours (module support); off, status, log
 obento apps               # list app names;  obento help for everything
 ```
 
@@ -312,6 +334,9 @@ The scripts run as root from systemd, so they run from a root-owned copy that on
 secrets live where only root can read them. Keep `~/obento/.env` at `chmod 600`; it's listed in `.gitignore`,
 so it never ends up in your fork.
 
+Looking after more than one server: update one first, then pin the others to exactly what it runs
+([RUNBOOK "Updating several servers"](docs/RUNBOOK.md#updating-several-servers-canary-first)).
+
 Drive replacement, restore tests and manual kernel updates are in the
 [runbook's operations sections](docs/RUNBOOK.md#quarterly-restore-test).
 
@@ -323,7 +348,10 @@ CONTRIBUTING.md, LICENSE   how to contribute; MIT
 install.sh                 bootstrap (idempotent; doesn't touch the hard drives)
 .env.example               every setting and secret; copy to .env
 mail-accounts.example      email accounts for the mail archive; copy to mail-accounts
+migration-report.example.toml  where each person's exports and home copies are, and the family's decisions,
+                           for the verification report; copy to migration-report.toml
 compose/docker-compose.yml the core apps
+compose/versions.env       optional: exact app versions for every server ('obento version --freeze')
 modules/                   the optional parts, one folder each (README.md: what a module holds)
   core/                    always on: the core apps' addresses and portal tiles
   domain/                  Traefik, the portal (homepage/: its look)
@@ -332,8 +360,16 @@ modules/                   the optional parts, one folder each (README.md: what 
   downloads/               Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr; setup.sh connects them
   pi/                      the pi coding agent and Node.js
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
+  share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
+  support/                 the support account: support.sh (obento support), session recording, tailnet policy template
 scripts/
-  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|modules|setup|...
+  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|version|modules|setup|...
+  takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
+  drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
+  access.sh                obento access: the list of temporary access opened for a migration, and closing it
+  make-autoinstall.sh      unattended Ubuntu install onto the system SSD: files for a CIDATA USB stick (run on your computer)
+  tailscale.sh             joins the tailnet during install.sh with a one-time auth key
+  version.sh               'obento version': what this server runs; --freeze writes compose/versions.env's contents
   modules.sh               which modules are on, their addresses, routes, portal tiles and compose files
   burnin.sh                SMART + badblocks burn-in for new/recertified drives (DESTRUCTIVE)
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
@@ -341,22 +377,32 @@ scripts/
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
   migrate-photos.sh        'obento migrate photos': one person's Takeout, iCloud or folder into Immich, resumable
   live-clips.py            stage extensionless Live Photo clips as .MOV; link them to their stills
-  verify-takeout.py        independent Takeout (or folder) vs Immich diff → missing.txt
-  takeout_media.py         shared by those two: what counts as a photo, reading zips, the Immich API
+  verify-takeout.py        independent Takeout (zips or folders) vs Immich diff → missing.txt
+  takeout_media.py         shared by live-clips.py and verify-takeout.py: what's a photo, reading zips, the Immich API
+  migration-report.py      the family's verification report: photos, files and mail, Google vs home (HTML)
+  sharing-report.py        what a Google Drive shares and what's shared with it, for keep/move/drop
+  b2-setup.sh              on your computer: a B2 bucket and a server key that can't delete backups
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
   health-report.sh         weekly SMART + per-drive latency report
   maintenance.sh           weekly Docker cleanup + "reboot needed" alert
   notify / lib.sh          ntfy alerts and shared helpers used by everything
+household/                 for installing it for a family (run on the operator's computer, not the server)
+  household                intake → .env (secrets from the vault), check, household record, device pages
+  intake.example.toml      the intake form, with a made-up family
+  password-import.sh       on the family's Mac: passwords into Bitwarden, export files destroyed
 config/
   systemd/                 timers: backup, verify, capacity, scrub, health, maintenance; clean app shutdown
   smartd.conf  sanoid.conf  52obento-unattended  docker-daemon.json  sshd-hardening.conf
+  autoinstall-user-data.yaml  the unattended install, filled in by scripts/make-autoinstall.sh
 docs/
   RUNBOOK.md               step by step: install → apps → burn-in → pool → migrate → imports → backup → ops
   DRIVE-PLAN.md            why the storage is set up this way (incl. the Akita NAS lessons)
   MAC-SETUP.md             a Mac: Tailscale, ssh, and the apps
   IOS-SETUP.md             iPhone and iPad: Tailscale and the apps, for the whole family
   HANDOVER.md              if the admin is unavailable: shared access, new and lost devices, recovery
+  SHARING-CHECKLIST.md     for the family: what they share in Google Photos, marked keep, move or drop
+  HOUSEHOLD-TOOLS.md       the household tools: intake, .env, household record, device pages, passwords
 ```
 
 ## Safety notes
@@ -365,11 +411,14 @@ Read each script before you run it. In particular:
 
 - **`burnin.sh` erases the drive you give it**, completely. It only accepts `/dev/disk/by-id/...` paths, so
   check the model and serial number in the name against the drive you mean.
+- **The unattended install erases the SSD you give `make-autoinstall.sh`.** It takes only a
+  `/dev/disk/by-id/nvme-...` name, finds the disk by its serial number, and stops if that disk isn't there,
+  isn't an NVMe SSD or holds part of a ZFS pool. Read the name off the server; never guess it.
 - **`create-pool.sh` builds the pool on the two drives you name.** Point it only at the new, burned-in drives;
   it refuses drives without a burn-in PASS and won't touch an existing pool, but it can't know which drives you
   meant.
 - **Don't forward ports on your router** to this server. The apps are meant for your tailnet and home network
-  only.
+  only. To let people outside open shared photos, use the `share` module, which publishes only that page.
 - **Store `RESTIC_PASSWORD` somewhere other than the server** (the runbook suggests Vaultwarden and paper).
   Without it the off-site backup can't be read.
 - **Keep a copy of your photos elsewhere until the off-site backup has run and been checked** (step 9). A home

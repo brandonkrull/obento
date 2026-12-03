@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs household.py with a Python new enough to read TOML (3.11+), isolated from the current folder (-I).
+# Usage: household/household <init|env|check|record|devices> --help   (docs/HOUSEHOLD-TOOLS.md)
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for py in python3 python3.14 python3.13 python3.12 python3.11; do
+  if command -v "$py" >/dev/null && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+    exec "$py" -I "$here/household.py" "$@"
+  fi
+done
+echo "household needs Python 3.11 or newer: brew install python (Mac) or sudo apt install python3 (Ubuntu 24.04)." >&2
+exit 1

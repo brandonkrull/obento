@@ -4,5 +4,17 @@ mail-accounts
 missing.txt
 __pycache__/
 .env.bak-*
+# A household's intake belongs in the operator's records (docs/HOUSEHOLD-TOOLS.md), never here
+intake.toml
+household/*.toml
+!household/intake.example.toml
+# Written by scripts/make-autoinstall.sh; user-data holds the admin's password hash
+autoinstall-*/
 # Agents' notes about one server (see AGENTS.md "Memory"); never published
 MEMORY.md
+# The verification report's settings and output, and sharing lists (RUNBOOK "Before anything is deleted from Google")
+migration-report.toml
+migration-report-*.html
+migration-report-*-items.txt
+/sharing-*.csv
+/sharing-*.md

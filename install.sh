@@ -58,9 +58,35 @@ apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   zfsutils-linux smartmontools sanoid restic \
   curl jq unattended-upgrades ufw lm-sensors e2fsprogs python3 ca-certificates \
-  libnss-resolve neovim rclone
+  libnss-resolve neovim
 # Installing libnss-resolve restarts systemd-resolved; wait for DNS before downloading anything else.
 for _ in {1..30}; do getent hosts download.docker.com >/dev/null && break; sleep 1; done
+
+# rclone from rclone.org, pinned and checksummed: Ubuntu's 1.60 takes OpenCloud's background processing of an
+# upload for a failed upload, and lacks its upload protocol. Replaces Ubuntu's package; your remotes in
+# ~/.config/rclone stay as they are.
+RCLONE_VERSION=1.76.0
+if [[ "$(rclone version 2>/dev/null | head -1)" != "rclone v$RCLONE_VERSION" ]]; then
+  arch="$(dpkg --print-architecture)"
+  case "$arch" in
+    amd64) sum=9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9 ;;
+    arm64) sum=c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c ;;
+    *)     sum="" ;;
+  esac
+  if [[ -n "$sum" ]]; then
+    log "rclone $RCLONE_VERSION (from rclone.org)"
+    tmp="$(mktemp -d)"
+    deb="$tmp/rclone-v$RCLONE_VERSION-linux-$arch.deb"
+    curl -fsSL -o "$deb" "https://downloads.rclone.org/v$RCLONE_VERSION/rclone-v$RCLONE_VERSION-linux-$arch.deb"
+    echo "$sum  $deb" | sha256sum -c --quiet || die "rclone download doesn't match its checksum"
+    chmod 755 "$tmp"; chmod 644 "$deb"   # apt reads it as the _apt user
+    apt-get install -y "$deb"
+    rm -rf "$tmp"
+  else
+    warn "No pinned rclone for $arch; using Ubuntu's (older) package."
+    apt-get install -y rclone
+  fi
+fi
 
 log "Docker (official repo)"
 if ! command -v docker >/dev/null; then
@@ -76,6 +102,10 @@ log "Tailscale"
 if ! command -v tailscale >/dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
+# With a one-time auth key (TAILSCALE_AUTHKEY), join now, so this one run also sets up the HTTPS addresses.
+source "$REPO_DIR/scripts/tailscale.sh"
+tailscale_join
+tailscale_forget_key "$REPO_DIR/.env" /etc/obento/.env
 tailscale status >/dev/null 2>&1 || warn "Run 'sudo tailscale up --ssh' to join your tailnet."
 
 log "SSH hardening (keys only)"
@@ -110,7 +140,21 @@ log "Install repo to /opt/obento (systemd units run scripts from here)"
 install -d /opt/obento
 # Start clean, so files removed or moved in the repo don't linger here (compose/ keeps .env and the override).
 rm -rf /opt/obento/scripts /opt/obento/config /opt/obento/docs /opt/obento/modules
+rm -f /opt/obento/compose/versions.env
 cp -a "$REPO_DIR/scripts" "$REPO_DIR/config" "$REPO_DIR/compose" "$REPO_DIR/docs" "$REPO_DIR/modules" /opt/obento/
+# Pinned app versions (compose/versions.env, when the repo has one) apply unless this server is the canary that
+# follows the newest ones itself (OBENTO_PINS=off; RUNBOOK "Updating several servers").
+if [[ -f /opt/obento/compose/versions.env && "${OBENTO_PINS:-on}" == off ]]; then
+  rm -f /opt/obento/compose/versions.env
+  log "OBENTO_PINS=off: this server follows the newest app versions, not compose/versions.env"
+fi
+# Which obento commit this server runs, for 'obento version'. --no-optional-locks: root mustn't rewrite the
+# owner's git index.
+{
+  git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown
+  [[ -z "$(git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" --no-optional-locks status --porcelain \
+    --untracked-files=no 2>/dev/null)" ]] || echo "with local changes"
+} > /opt/obento/commit
 # Root runs these from systemd, so only root may change them (cp -a keeps the repo owner).
 chown -R root:root /opt/obento
 chmod 755 /opt/obento/scripts/* /opt/obento/modules/*/*.sh /opt/obento/modules/*/*.py 2>/dev/null || true
@@ -183,6 +227,15 @@ for m in $(modules_on); do
   MODULE_DIR="/opt/obento/modules/$m"
   # shellcheck disable=SC1090
   source "$REPO_DIR/modules/$m/install.sh"
+done
+# A module that is off can undo what it opened when it was on (off.sh: the operator account, a public page).
+for d in "$REPO_DIR"/modules/*/; do
+  m="$(basename "$d")"
+  if [[ ! -f "$d/off.sh" ]] || module_on "$m"; then continue; fi
+  # shellcheck disable=SC2034  # used by the module's off.sh
+  MODULE_DIR="/opt/obento/modules/$m"
+  # shellcheck disable=SC1090
+  source "$d/off.sh"
 done
 
 log "Scrutiny alerts (-> ntfy)"

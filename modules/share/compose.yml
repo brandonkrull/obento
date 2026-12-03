@@ -1,0 +1,30 @@
+# Public share links (module share; see modules/README.md). obento adds this file to compose/docker-compose.yml
+# when the module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Share links for people without Tailscale
+  # Immich Public Proxy (github.com/alangrainger/immich-public-proxy, AGPL-3.0, run unmodified): shows only the
+  # albums and photos someone shared with a link in Immich. It has no Immich login or API key, only reads, and
+  # answers every other address with an error. install.sh puts this one port, and nothing else, on the internet
+  # with Tailscale Funnel (modules/share/install.sh); Immich itself stays on the tailnet.
+  immich-public-proxy:
+    container_name: immich-public-proxy
+    image: alangrainger/immich-public-proxy:4    # 'obento upgrade' pulls 4.x fixes
+    environment:
+      IMMICH_URL: http://immich_server:2283        # Immich on the compose network, not its public address
+      # PUBLIC_BASE_URL (the address in link previews) is written by install.sh into ../generated/share.env.
+      # No landing page at / either: anything but a share link gets an error.
+      CONFIG: '{"ipp": {"showHomePage": false}}'
+    env_file:
+      - path: ../generated/share.env
+        required: false
+    ports:
+      - "127.0.0.1:3013:3000"                      # only Tailscale Funnel (or your own tunnel) reaches it
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+      start_period: 10s
+      timeout: 5s
+    depends_on: [immich-server]
+    restart: always

@@ -41,6 +41,9 @@ live settings.
   output back.
 - You can read without sudo: the repo, `journalctl -t obento` (alerts), `systemctl list-timers 'obento-*'`,
   `tailscale serve status`, `ss -ltn`, `/srv/opencloud` (owned by UID 1000), `curl` against localhost ports.
+- Migration steps record what they open temporarily (Samba, firewall ports, app tokens, Drive connections,
+  Takeout zips) with `obento access` (`/var/lib/obento/temporary-access`, RUNBOOK "Temporary access"). Record
+  anything you ask the owner to open the same way, and never put a secret in an entry.
 - Check what users will see from the workstation too: `curl --resolve name:443:<tailscale ip> https://name/`
   isolates DNS problems from app problems.
 
@@ -69,11 +72,20 @@ holds placeholders only. The ntfy topic is effectively a password: anyone who kn
   behaviour must stay exactly as before.
 - `obento` runs compose with the file list `install.sh` writes to `/opt/obento/compose/files` (core, each
   module's `compose.yml`, the override); `obento up` without app names removes the apps of modules turned off.
+- Every image is `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}`. Unset, that's the tag as before; `compose/versions.env`
+  (from `obento version --freeze`, committed by the owner) pins digests, and `obento` passes it to compose
+  before `.env`. Don't write or edit pins by guessing versions: a pin older than what a server runs downgrades
+  Immich and other apps that have already migrated their databases. Never change the Immich Postgres tag
+  without Immich's release notes.
+- `TAILSCALE_AUTHKEY` (or `/etc/obento/tailscale-authkey`) is a secret: `scripts/tailscale.sh` hands it to
+  `tailscale up` as a file and blanks it once joined. Never print it, log it or put it in an autoinstall file.
 
 ## Destructive scripts
 
 `scripts/burnin.sh` erases the drive it's given. `scripts/create-pool.sh` builds the ZFS pool. Never run
 them, and never suggest running them without the user confirming the exact `/dev/disk/by-id/...` paths.
+The same goes for a stick made by `scripts/make-autoinstall.sh`: booting it erases the NVMe SSD it names. Keep
+its by-id-only, serial-matched disk choice and the installer's early checks (`config/autoinstall-user-data.yaml`).
 
 ## Addresses and ports
 
@@ -82,6 +94,8 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 `photos.` / `passwords.` / `files.` / `media.` / `adblock.` / `drives.` `<APPS_DOMAIN>` and the portal at
 `<APPS_DOMAIN>`, and Tailscale serves nothing. With the `downloads` module too: `requests.` (Seerr), `tv.`
 (Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (Roundcube, and IMAP on 993).
+With `share`: Tailscale Funnel publishes `https://<ts.net name>:10000` (the share-links page only) on the internet;
+it's the only thing obento ever puts on the internet, and only when the owner turns the module on.
 
 | Port (host) | What |
 |---|---|
@@ -94,6 +108,7 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 | 3010 | portal (127.0.0.1 only) |
 | 3011 | UPS battery for the portal, `modules/ups/ups-status.py` (127.0.0.1 only) |
 | 3012 | Hard drive (pool) space for the portal, `scripts/pool-status.py` (127.0.0.1 only) |
+| 3013 | Immich Public Proxy, the share-links page (127.0.0.1 only; module share publishes it on the internet as `<ts.net name>:10000` with Tailscale Funnel) |
 | 5055 | Seerr (127.0.0.1 only) |
 | 6767 | Bazarr (127.0.0.1 only) |
 | 7878 | Radarr (127.0.0.1 only) |

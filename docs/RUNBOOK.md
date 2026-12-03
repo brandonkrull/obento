@@ -18,6 +18,8 @@ Commands assume you're in the repo (`~/obento`) unless they say `/opt/obento`.
 ## 1. Install Ubuntu Server 24.04 LTS
 
 - Use the latest 24.04 point release (24.04.5 or newer).
+- Installing several servers? [Unattended install](#unattended-install) below does this step without the
+  keyboard: the Ubuntu stick plus a second stick that answers the installer.
 - Make the USB stick from a Mac (≥ 4 GB; **everything on it is erased**):
 
   ```bash
@@ -91,6 +93,7 @@ network:
   ethernets:
     eno1:
       dhcp4: true
+      dhcp-identifier: mac    # ask by MAC, so the router's address reservation matches (lesson)
 EOF
 sudo chmod 600 /etc/netplan/01-ethernet.yaml
 sudo mv /etc/netplan/02-wifi.yaml /root/      # Wi-Fi off; the file stays in /root in case you need it back
@@ -111,6 +114,61 @@ ip -br addr                                   # on the server: note the address
 ssh-copy-id -i ~/.ssh/id_ed25519.pub <you>@<server-ip>   # on the Mac; asks for the server password once
 ssh <you>@<server-ip>                         # should log in without the password
 ```
+
+Without `dhcp-identifier: mac`, networkd identifies itself to the router with a generated ID instead of the
+port's MAC, so a reservation made by MAC doesn't apply and the server can come back on a different address.
+
+### Unattended install
+
+For the bench: one stock Ubuntu stick (made as above) plus a second stick named `CIDATA` with the answers.
+The installer finds the second stick by its name. It does step 1 and the kernel part of the next section:
+LVM on the NVMe SSD with the root volume using all of it, your hostname, an admin account that signs in over
+SSH with your key only (its password is for `sudo`), Ethernet with `dhcp-identifier: mac`, the HWE kernel with
+the kernel packages held, and your fork cloned to `~/obento` on the first boot. It never touches the hard
+drives: they can stay connected, but unplugging them is still the safest.
+
+1. **Find the SSD's exact name**, on the server. Boot the Ubuntu stick, and at the first installer screen press
+   **Ctrl-Alt-F2** for a shell:
+
+   ```bash
+   ls -l /dev/disk/by-id/ | grep nvme           # nvme-<model>_<serial> -> ../../nvme0n1
+   ```
+
+   Take the `nvme-<model>_<serial>` name that points at the whole disk (not `-part1`, not the one ending in
+   `_1`, not `nvme-eui.`), and check the serial against the SSD's label. Power off.
+2. **Write the answers**, on your Mac, from your fork (it puts the fork on the stick too):
+
+   ```bash
+   brew install openssl@3        # once: macOS's openssl can't make the password hash
+   scripts/make-autoinstall.sh --disk /dev/disk/by-id/nvme-<model>_<serial> --hostname <name> \
+     --user <you> --ssh-key ~/.ssh/id_ed25519.pub
+   ```
+
+   It asks for the admin password and writes `autoinstall-<name>/`. It refuses anything that isn't a
+   `/dev/disk/by-id/nvme-...` name. `--help` lists the rest (`--timezone`, `--nic`, `--repo-url`,
+   `--no-bundle`).
+3. **Make the second stick** (any size; everything on it is erased):
+
+   ```bash
+   diskutil list external physical              # find the stick, e.g. /dev/disk6; not the Ubuntu one
+   diskutil eraseDisk FAT32 CIDATA MBRFormat /dev/diskN
+   cp autoinstall-<name>/* /Volumes/CIDATA/ && diskutil eject /Volumes/CIDATA
+   ```
+
+4. **Install.** Both sticks in, boot the Ubuntu stick (F8, the **UEFI** entry). The installer asks
+   "Continue with autoinstall?": that's the last check before it erases the SSD; type `yes`. First it checks
+   the disk is there, is a whole NVMe SSD and holds no ZFS pool, and stops otherwise. When it's done it powers
+   off. Take both sticks out, plug in Ethernet, power on.
+5. **Check**, from your Mac: `ssh <you>@<server-ip>` (find the address in the router), then `uname -r` (the
+   newer kernel), `apt-mark showhold` (the kernel packages) and `ls ~/obento`. If `~/obento` is missing,
+   `journalctl -t obento` says why; clone it by hand (step 2). Continue with step 2 from "Then, either way".
+6. **Erase the CIDATA stick** afterwards (`diskutil eraseDisk FAT32 BLANK MBRFormat /dev/diskN`): it holds the
+   admin password's hash.
+
+The installer's own kernel may not see this board's Ethernet port. The install is meant to work without a
+network (everything it needs is on the Ubuntu stick); if the newer kernel isn't installed (`uname -r` says
+6.8 and there's no `eno1`), install it from Wi-Fi as in "After the first boot". **This hasn't been tried on
+real hardware or a VM yet**: the files are checked against the installer's schema only. Watch the first one.
 
 ## 2. Bootstrap
 
@@ -152,6 +210,23 @@ sudo tailscale up --ssh
 sudo ./install.sh                          # again, now that Tailscale is up: sets up HTTPS for the apps
 sudo systemctl status smartmontools        # you should get a "test" ntfy alert per drive
 ```
+
+**In one pass, with an auth key** (handy on the bench, where nobody wants to sign in to Tailscale in a
+browser): in the Tailscale admin console, **Settings → Keys → Generate auth key**, one-off (not reusable),
+optionally with a tag such as `tag:obento` (the tag must be in the tailnet policy's `tagOwners`; a tagged
+server's key never expires, and Tailscale SSH to it needs a policy rule for that tag). Put it in `.env` as
+`TAILSCALE_AUTHKEY` (and the tag as `TAILSCALE_TAGS`), or keep it out of `.env` in a root-only file:
+
+```bash
+sudo install -d -m 700 /etc/obento
+sudo sh -c 'umask 077; cat > /etc/obento/tailscale-authkey'   # paste the key, Enter, Ctrl-D
+```
+
+Then one `sudo ./install.sh` joins the tailnet (`tailscale up --ssh`) and sets up HTTPS in the same run.
+Once the server is on the tailnet, `install.sh` blanks `TAILSCALE_AUTHKEY` in both copies of `.env` and
+deletes the file, so the key doesn't stay on the server. If the key didn't work (expired, already used), it
+says so and leaves it; make a new one or run `sudo tailscale up --ssh` by hand. HTTPS Certificates must still
+be on for the tailnet (step 3).
 
 Install the **ntfy** app on your phone and subscribe to your `NTFY_TOPIC`.
 
@@ -219,6 +294,11 @@ the end). It needs **HTTPS Certificates** turned on in the Tailscale admin conso
 - Test with a few hundred photos (phone app → backup).
 
 **Start the Google Takeout now** (Google Photos only, .zip, 50 GB parts). It can take a day+ to prepare.
+For **Delivery method**, choose **Add to Drive** (or Dropbox, OneDrive or Box) rather than a download link: the
+server then fetches the parts itself (step 7), with no browser downloads onto the server. Google puts them in a
+**Takeout** folder there, and they count against that account's storage while they're there, so the account
+needs free space the size of the export (otherwise use another account's Dropbox or OneDrive, or the download
+link). Takeout's email says how many files the export has; keep the number for step 7.
 
 ### Ad blocking for the whole network
 
@@ -399,6 +479,25 @@ Takeout leaves without a file extension, and then counts the source itself and c
 never trust a silent copy). Run the same command again after an interruption and it carries on where it
 stopped; Immich never stores the same file twice.
 
+**Get the Takeout onto the pool.** With the export delivered to Google Drive (step 3), connect that person's
+Drive once (read-only; step 8 explains the Google sign-in), then let the server fetch it. In `tmux`:
+
+```bash
+sudo zfs create tank/import && sudo chown "$USER:" /tank/import   # once
+obento drive connect alex                  # the rclone remote gdrive-alex
+obento takeout pull alex --parts 20        # the number of files in Takeout's email
+```
+
+It looks in the Drive's `Takeout` folder for `takeout-*.zip`, copies each part to `/tank/import/takeout-alex` as
+it appears (Takeout adds them over hours; it looks again after 5 minutes, then less and less often, up to
+hourly), checks each copy against Drive's checksum, and tests every file's CRC inside each zip. It stops when
+all parts are there and tested, and lists them; a part that's damaged on Drive itself needs a new export.
+Interrupted? Run it again: finished parts are skipped. Other options (`obento takeout help`): `--match
+'takeout-20261202T*.zip'` when the folder holds more than one export, `--from dropbox:<folder>` for another cloud
+drive (any rclone remote), `--wait` to give up sooner than 72 hours. `obento takeout test <folder>` tests zips
+that got there some other way. The zips are recorded as temporary ([Temporary access](#temporary-access)):
+delete them only after the family has signed off the import.
+
 **Once: immich-go on the server** (0.29 or newer: older versions wrote the API key into their log in full):
 
 ```bash
@@ -415,10 +514,10 @@ a log. (`--key-file FILE` reads it from a file instead.)
 
 ### From Google Takeout
 
-Put the person's Takeout `.zip` files in a folder of their own on the pool (no need to extract them), then:
+With the person's Takeout zips on the pool (above; no need to extract them):
 
 ```bash
-sudo obento migrate photos --person ana --from takeout --source /tank/import/takeout-ana
+sudo obento migrate photos --person alex --from takeout --source /tank/import/takeout-alex
 ```
 
 What it does, step by step (`--steps` picks some; finished steps are skipped next time, `--again` repeats them):
@@ -430,24 +529,26 @@ What it does, step by step (`--steps` picks some; finished steps are skipped nex
    nothing new.
 2. **clips**: Takeout exports the moving part of many iPhone Live Photos as a file with no extension
    (`IMG_1234` next to `IMG_1234.HEIC`), which immich-go skips. These are recognised by their first bytes and
-   staged as `IMG_1234.MOV` next to the source (`staging-ana`: hard links, or copies out of the zips), then
+   staged as `IMG_1234.MOV` next to the source (`staging-alex`: hard links, or copies out of the zips), then
    uploaded.
 3. **link**: Immich pairs a clip with its photo by itself when both carry Apple's Live Photo id, and the photo
    then plays as a Live Photo. Clips it didn't pair are paired with the one photo of the same name taken within
    3 seconds. Anything else stays a separate video (nothing is lost; the list is in
-   `staging-ana/unlinked.tsv`). Immich reads new videos in the background, so run `--steps link` again later
+   `staging-alex/unlinked.tsv`). Immich reads new videos in the background, so run `--steps link` again later
    if it reports clips waiting.
 4. **verify**: `verify-takeout.py` counts every photo and video in the Takeout (inside the zips, extensionless
    clips included) and lists what the person's Immich account doesn't have in
-   `/var/lib/obento/migrate/ana/missing.txt`. It must be empty, or every line explained, before moving on.
+   `/var/lib/obento/migrate/alex/missing.txt`. It must be empty, or every line explained, before moving on;
+   the explanations go in the verification report
+   ([Before anything is deleted from Google](#before-anything-is-deleted-from-google)).
 
-Logs (key removed) are in `/var/lib/obento/migrate/ana/logs`; `--status` shows what's done. Anything after
+Logs (key removed) are in `/var/lib/obento/migrate/alex/logs`; `--status` shows what's done. Anything after
 `--` goes to immich-go, for example `-- --manage-heic-jpeg=StackCoverJPG`.
 
 Already uploaded the Takeout with immich-go by hand (as on the first server)? Do only the rest:
 
 ```bash
-sudo obento migrate photos --person ana --from takeout --source /tank/import/takeout --steps clips,link,verify
+sudo obento migrate photos --person alex --from takeout --source /tank/import/takeout --steps clips,link,verify
 ```
 
 Older immich-go versions wrote the API key into their logs: delete those logs, and that key in Immich.
@@ -464,12 +565,12 @@ iCloud Data on the Web** on. If **Advanced Data Protection** is on, add `--adp` 
 iPhone. Check there's room: their iCloud storage size against `zfs list tank`.
 
 ```bash
-sudo obento migrate photos --person ana --from icloud --apple-id ana@example.com
+sudo obento migrate photos --person alex --from icloud --apple-id alex@example.com
 ```
 
 They type their Apple password and the code their iPhone shows into the terminal themselves; neither is
 stored, and we never hold their password. What stays is Apple's sign-in session, root-only in
-`/var/lib/obento/migrate/ana/icloud-session`, so a re-run carries on without signing in again (Apple ends it
+`/var/lib/obento/migrate/alex/icloud-session`, so a re-run carries on without signing in again (Apple ends it
 after about two months); `--finish` deletes it. It downloads the originals of the personal library into
 `personal/` and of the iCloud Shared Library into `shared/`, Live Photos as photo plus `_HEVC.MOV` clip (Immich
 pairs them by their Live Photo id), then uploads and verifies as above. Edited versions aren't downloaded
@@ -511,7 +612,7 @@ sharing instead of a second copy.
 ### When the family has signed off
 
 ```bash
-sudo obento migrate photos --person ana --finish
+sudo obento migrate photos --person alex --finish
 ```
 
 deletes the stored API key, the iCloud session and the staged clip copies (the Takeout, the iCloud download and
@@ -529,38 +630,45 @@ How it works: `rclone` on the server copies Drive to a folder on the pool (Googl
 .docx, .xlsx and .pptx), checks the copy, then uploads that folder into your OpenCloud account. Files can't be
 copied into OpenCloud's data folder directly: OpenCloud only knows about files uploaded through it.
 
-1. **Google sign-in for rclone.** rclone's built-in Google key is shared by every rclone user and gets throttled.
-   Make your own (once, ~10 minutes) at console.cloud.google.com:
-   - New project (e.g. `tamago`) → **APIs & Services → Library** → enable **Google Drive API**.
-   - **Google Auth Platform** (older consoles: **OAuth consent screen**) → set up as **External**.
-   - **Audience → Test users → Add users**: every Google account whose Drive you'll copy. Without this, sign-in
-     fails with "tamago has not completed the Google verification process".
-   - **Clients** (or **Credentials → Create credentials → OAuth client ID**) → **Desktop app**. Keep the client ID
-     and secret for the next step.
-
-   While the app is in "Testing", sign-ins last 7 days; enough for the import (re-connect with
-   `rclone config reconnect gdrive:` if it expires).
-2. **Connect Drive** (on the server; the browser sign-in happens on the Mac):
+1. **Google sign-in for rclone.** rclone's built-in Google key is shared by every rclone user and gets throttled,
+   so Drive is read through a Google app of our own, the same one for every household we install:
+   - **Once, for everyone (obento's app).** At console.cloud.google.com, in a project of our own (e.g.
+     `obento-import`): **APIs & Services → Library** → enable **Google Drive API**. **Google Auth Platform**
+     (older consoles: **OAuth consent screen**): **External**, app name "obento import", our support email
+     and privacy page; **Data access** → add the scope `.../auth/drive.readonly`. **Clients** → **Desktop app**.
+     Put its client ID and secret in each server's `~/obento/.env` as `GDRIVE_CLIENT_ID` and
+     `GDRIVE_CLIENT_SECRET` (keep them in our vault; `.env` is never committed).
+   - **Verification.** `drive.readonly` is a *restricted* scope. While the app is in **Testing**, only Google
+     accounts listed under **Audience → Test users** can sign in (anyone else gets "has not completed the Google
+     verification process"; up to 100 at a time, so remove a household's accounts once its import is done),
+     Google shows "hasn't verified this app" (click **Continue**), and
+     sign-ins last 7 days (enough for an import; `rclone config reconnect gdrive-<name>:` if one expires).
+     Publishing it **In production**, without the warning or the 7-day limit, needs Google's verification of a
+     restricted scope: a review (privacy policy, a demo video) plus a yearly third-party security assessment,
+     which takes weeks and costs money. Stay in Testing until the number of installs justifies it.
+   - **Without `GDRIVE_CLIENT_ID`** (your own server, not one we install): make the same kind of app in your own
+     Google account, as above, with yourself and your family as test users; `obento drive connect` then asks
+     for its client ID and secret.
+2. **Connect Drive** (on the server; the browser sign-in happens on the Mac), once per person:
    ```bash
-   # rclone is installed by install.sh; on the Mac: brew install rclone
-   rclone config     # n (new remote) → name: gdrive → storage: drive → paste client ID and secret
-                     # scope: drive.readonly (read everything, change nothing; drive.file and
-                     #   drive.appfolder can't see your existing files)
-                     # service_account_file: blank → advanced config: n
-                     # "Use web browser to automatically authenticate?" → n
-                     # → run the 'rclone authorize "drive" "…"' command it prints on the Mac, sign in
-                     #   (click Continue at "Google hasn't verified this app"), paste the token back
-                     # "Configure this as a Shared Drive?" → n → keep the remote
-   rclone size gdrive:                # how much there is (Google Docs aren't counted)
+   obento drive connect alex          # creates the rclone remote gdrive-alex, read-only (drive.readonly)
+                                      # "Use web browser to automatically authenticate?" → n
+                                      # → run the 'rclone authorize "drive" "…"' command it prints on the Mac
+                                      #   (brew install rclone), sign in as alex, paste the result back
+                                      # "Configure this as a Shared Drive?" → n
+   rclone size gdrive-alex:           # how much there is (Google Docs aren't counted)
    ```
-3. **Try a small folder first**: `rclone copy "gdrive:Some Folder" /tmp/gdrive-test --progress`, open a few
+   It's recorded as temporary access ([below](#temporary-access)): closing it deletes the remote and reminds you
+   to remove the app's access in the Google account. A remote made by hand with `rclone config` (like `gdrive`)
+   works the same way in the commands below.
+3. **Try a small folder first**: `rclone copy "gdrive-alex:Some Folder" /tmp/gdrive-test --progress`, open a few
    files (including a Google Doc, now a .docx), then `rm -rf /tmp/gdrive-test`.
 4. **Copy Drive to the pool** (in `tmux`; it resumes if you re-run it):
    ```bash
-   sudo zfs create tank/import && sudo chown "$USER:" /tank/import
-   rclone copy gdrive: /tank/import/gdrive-$USER --progress --transfers 8 \
+   sudo zfs create tank/import && sudo chown "$USER:" /tank/import   # unless step 7 made it
+   rclone copy gdrive-alex: /tank/import/gdrive-alex --progress --transfers 8 \
      --log-file ~/gdrive-copy.log --log-level INFO
-   rclone check gdrive: /tank/import/gdrive-$USER --one-way    # must end with "0 differences found"
+   rclone check gdrive-alex: /tank/import/gdrive-alex --one-way  # must end with "0 differences found"
    grep -c ERROR ~/gdrive-copy.log                             # must be 0
    ```
    - Google Docs exports have no checksum to compare, so `check` skips them; open a few to confirm.
@@ -570,38 +678,31 @@ copied into OpenCloud's data folder directly: OpenCloud only knows about files u
    - A file Google marked as malware stops with "cannotDownloadAbusiveFile"; add `--drive-acknowledge-abuse` if
      you're sure you want it.
 5. **Let rclone sign in to OpenCloud.** Set `OPENCLOUD_APP_TOKENS=true` in `~/obento/.env`, then
-   `sudo ./install.sh && obento up opencloud`. Create a token for your OpenCloud account (valid 3 days) and give it
-   to rclone without saving it anywhere:
+   `obento update && obento up opencloud`.
+6. **Upload into OpenCloud** (in `tmux`):
    ```bash
-   sudo docker exec opencloud opencloud auth-app create --user-name=<your OpenCloud user> --expiration=72h
-   read -rs TOKEN                     # paste the token, then Enter (nothing is shown)
-   export RCLONE_CONFIG_OPENCLOUD_TYPE=webdav RCLONE_CONFIG_OPENCLOUD_VENDOR=owncloud \
-     RCLONE_CONFIG_OPENCLOUD_URL=<OpenCloud's address>/remote.php/webdav \
-     RCLONE_CONFIG_OPENCLOUD_USER=<your OpenCloud user> \
-     RCLONE_CONFIG_OPENCLOUD_PASS="$(printf %s "$TOKEN" | rclone obscure -)"
-   unset TOKEN
-   rclone lsd opencloud:              # lists your OpenCloud folders
+   obento drive upload /tank/import/gdrive-alex --user alex     # alex's OpenCloud user; into "Google Drive"
    ```
-   OpenCloud's address is `https://files.<APPS_DOMAIN>` with your own web addresses, otherwise
-   `https://tamago.<tailnet>.ts.net:9200`.
-6. **Upload into OpenCloud** (same shell, so the settings above still apply), then check:
-   ```bash
-   rclone copy /tank/import/gdrive-$USER "opencloud:Google Drive" --progress --transfers 4 \
-     --log-file ~/opencloud-upload.log --log-level INFO
-   rclone check /tank/import/gdrive-$USER "opencloud:Google Drive" --one-way   # "0 differences found"
-   ```
+   It asks for an app token and prints the command that makes one (valid 3 days; it isn't saved anywhere), then
+   uploads 8 files at a time and checks every file against OpenCloud (size and SHA-1). OpenCloud finishes each
+   upload in the background, so rclone's own "Failed to copy: object not found" lines during the upload aren't
+   the test; the check is: it waits two minutes for OpenCloud to finish, sends what's missing or different
+   again, and stops after four rounds. It ends with "Check passed", or lists what's still missing (run it again
+   to carry on). The log is `~/opencloud-upload-alex.log`. `--to <folder>` changes the folder; if uploads fail
+   outright, `--vendor owncloud` uses plain uploads instead of OpenCloud's resumable ones.
    Then open **Google Drive** in OpenCloud on the web and in the desktop app, and spot-check a few files.
-7. **Family members**: repeat 4–6 per person, with their own remote (`rclone config` → name `gdrive-<name>`,
-   signing in to *their* Google account), folder (`/tank/import/gdrive-<name>`) and OpenCloud user.
-8. **Clean up**: set `OPENCLOUD_APP_TOKENS=false` again, `sudo ./install.sh && obento up opencloud`. Once every
-   check passed, delete the copy (`sudo zfs destroy tank/import`). Remove rclone's access in your Google account
-   (myaccount.google.com → **Security** → **Third-party apps**) and delete the Google Cloud project.
+7. **Family members**: repeat 2–6 per person, with their own remote (`obento drive connect <name>`, signing in to
+   *their* Google account), folder (`/tank/import/gdrive-<name>`) and OpenCloud user.
+8. **Clean up** once every check passed and the family has signed off: `obento access list` shows what the import
+   opened (app tokens, Drive connections, Takeout zips), and `obento access close <id>` closes each one. Delete the
+   copy (`sudo zfs destroy -r tank/import`) last. If this was your own Google app, delete its Google Cloud project.
 
 Keep Google Drive as it is until step 9 (off-site backup) has finished and been verified.
 
 ## 9. Off-site backup
 
 1. Backblaze: create a **private** bucket + an application key limited to that bucket. Fill the restic vars in `.env`.
+   Better: let `scripts/b2-setup.sh` make both, with a key that can't delete backups (below).
 2. Save `RESTIC_PASSWORD` in Vaultwarden **and** on paper in a drawer.
 3. `sudo ./install.sh && sudo /opt/obento/scripts/backup.sh --init`
 4. First run: `sudo systemctl start --no-block obento-backup` (without `--no-block` the command waits until the
@@ -610,8 +711,141 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
    alert. Leave it running overnight: until the first backup finishes, a restart re-reads every file.
 5. When it finishes: `sudo /opt/obento/scripts/backup.sh --verify`.
 
-**Only now cancel Google One.** Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the
-backup can be read and the server kept running without you.
+**Only now cancel Google One**, and only after the family has signed the verification report (next section).
+Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the backup can be read and the server
+kept running without you.
+
+## Before anything is deleted from Google
+
+Two things, both on paper, before a single photo, file or message is removed from Google: the **sharing
+audit** (what each person shares out and what's shared with them, each marked keep, move or drop), and the
+**verification report** (per person and service: how much was in Google, how much is kept at home, and the
+reason for every difference). The family signs the report. Both only read; nothing is changed anywhere.
+
+### Sharing audit
+
+Do this early, before the exports: links other people use stop working when a file leaves Google, and photos
+in albums others shared are only in an export if they were saved to the library first.
+
+**Google Drive**, per person, with the rclone remote from step 8. Reading sharing needs rclone **1.66 or
+newer** (Drive permissions arrived in 1.65, folder metadata in 1.66); Ubuntu 24.04's rclone is 1.60. Get a
+current copy next to it, in your home folder, without touching the system's (on an ARM board use
+`linux-arm64`):
+
+```bash
+curl -fsSLo /tmp/rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip
+mkdir -p ~/.local/bin
+python3 -I -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); m=[n for n in z.namelist() if n.endswith("/rclone")][0]; open(sys.argv[2],"wb").write(z.read(m))' \
+  /tmp/rclone.zip ~/.local/bin/rclone-new && chmod 755 ~/.local/bin/rclone-new && rm /tmp/rclone.zip
+~/.local/bin/rclone-new version                    # 1.66 or newer
+
+mkdir -p ~/reports && cd ~/reports
+obento report sharing gdrive: --person alex --rclone ~/.local/bin/rclone-new
+obento report sharing gdrive-sam: --person sam --rclone ~/.local/bin/rclone-new
+```
+
+Each run writes `sharing-<person>-<date>.md` (printable) and two `.csv` files (open in a spreadsheet): the
+files and folders the person shares, with whom and how (people, "anyone with the link", a whole domain), and
+"Shared with me". Everything inside a shared folder counts once, as the folder. The family writes keep, move
+or drop next to each line. It reads every item's sharing, so a large Drive takes a while; on a Mac with
+`brew install rclone` it works the same way with `--rclone rclone` and that Mac's own `gdrive:` remote.
+Shared drives aren't listed: run it again with a remote set up for the shared drive.
+
+**Google Photos** has no way to list sharing any more: go through [SHARING-CHECKLIST.md](SHARING-CHECKLIST.md)
+with each person (shared albums, albums others share, partner sharing, links). Print one per person.
+
+Acting on the decisions (saving what others shared, re-sharing from Immich and OpenCloud, telling people their
+link changes) happens after the imports.
+
+### Verification report
+
+After the imports (steps 7–8, the mail archive) and the first backup (step 9):
+
+1. **Settings**: `cd ~/obento && cp migration-report.example.toml migration-report.toml`, then per person where
+   their exports and home copies are. It's git-ignored, like `.env`. Each person's photos need their own Immich
+   API key (Immich lists only the key owner's photos): keep it in a file (`chmod 600`) and name it with
+   `immich_key_file`, or use `IMMICH_API_KEY` from `.env` for your own.
+2. **OpenCloud's list of files**, per person, with the app token of step 8.5 (in the same shell):
+   `rclone lsjson -R --files-only "opencloud:Google Drive" > ~/reports/opencloud-alex.json`. Or put the remote
+   (`home = "opencloud:Google Drive"`) straight into the settings.
+3. **Decisions**: everything the family decided to leave out, or that can't be copied, goes in the settings as
+   an `[[exception]]` with the reason they'll read: a folder left out on purpose, shortcuts to files that no
+   longer exist, files still to import (`status = "pending"`). Spam and Trash left out of the mail archive, and
+   the same message twice in a mail export, are explained automatically.
+4. **Run it**: `cd ~/reports && obento report migration ~/obento/migration-report.toml`. It prints one line per
+   person and service, for example "Photos: 53,891 of 53,925 kept. 34 explained below.", and writes
+   `migration-report-<date>.html` (open it in a browser and print it) and `...-items.txt` with every item that
+   isn't kept and why. It reads Takeout zips through their table of contents and streams mail, so a large
+   household takes minutes, not hours.
+5. **Until it says "Ready to sign"**, every line under "Not found at home yet" is either imported (re-run the
+   import; the report counts again) or explained with an `[[exception]]` the family agrees with. Then go
+   through it with the family; each person signs.
+
+Run it as the user who owns `/tank/mail` (the first user, UID 1000), or with `sudo` if the mail archive isn't
+readable; with `sudo`, use saved `.json` listings rather than rclone remotes (root has no rclone settings).
+
+### Backups the server can't delete
+
+The server needs a Backblaze key to upload backups. With an ordinary "Read and Write" key, anyone who takes
+over the server (ransomware, a thief, or whoever looks after it) can also delete every backup with that key.
+`scripts/b2-setup.sh` sets the bucket up so the server's key can add backups but never destroy them. Run it on
+your own computer (not the server) with the family's Backblaze account; it needs the `b2` tool
+(`brew install b2-tools`) and asks for a key that may create buckets and keys (the master application key):
+
+```bash
+scripts/b2-setup.sh new <bucket-name>          # a new install: bucket, lifecycle rule, keys
+scripts/b2-setup.sh existing <bucket-name>     # an existing bucket: same rule and keys, every backup kept
+```
+
+What it does, and why each part matters:
+
+- **The server's key has no `deleteFiles`** (only `listBuckets,listFiles,readFiles,writeFiles`, for this one
+  bucket). On B2, deleting a file without that right only **hides** it: the file stays, and a key with
+  `deleteFiles` can bring it back. Restic's S3 backend (the one obento uses) only ever hides files, so backups,
+  `forget --prune` and `check` keep working unchanged with this key; `backup.sh` isn't changed.
+- **A lifecycle rule keeps hidden files 30 days** (`--keep-hidden-days`), then B2 removes them for good. That's
+  the window to notice an attack ("Backup FAILED" or no "Backup OK" alerts) and get everything back. It also
+  means space freed by `prune` is only released after 30 days. Restic's own docs suggest one day to save space;
+  don't use that here, it would undo the protection.
+- **A second key for the family**, which can also delete, for that bucket only. It goes into the family's
+  password manager, never onto the server: it's for bringing hidden files back and for retiring the bucket.
+- **Optional: Object Lock** (`--lock-days N`): every upload can't be deleted by anyone, not even with the
+  account's own login, for N days (compliance mode). It can't be turned off for the bucket. It hasn't been
+  proven with restic on B2 yet (some tools fail to upload to locked buckets), so run a backup and
+  `restic check` straight after, and turn the default lock off again if uploads fail
+  (`b2 bucket update --default-retention-mode none <bucket>`).
+
+The script writes the keys to two files only you can read, and prints nothing secret. The server's file holds
+the lines for `~/obento/.env` (`RESTIC_REPOSITORY` for a new bucket, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`); copy it over (`scp`), replace those lines in `.env` with `nano`, `shred -u` the
+copy, then `sudo ./install.sh`. The new key reads the backup too, so it's also the one for the emergency sheet
+([HANDOVER part 5](HANDOVER.md#5-the-emergency-sheet)).
+
+**Switching an existing server** (it keeps every backup; nothing is uploaded again): run
+`scripts/b2-setup.sh existing <bucket>`. It shows the bucket's current lifecycle rules and asks before
+replacing them. Then put the two `AWS_*` lines into `~/obento/.env` (the repository stays the same),
+`sudo ./install.sh`, start a backup (`sudo systemctl start --no-block obento-backup`) and wait for "Backup OK".
+Only then delete the old key in Backblaze (**Application Keys**): until it's gone, it can still delete backups.
+Update the emergency sheet.
+
+**Getting hidden files back** (someone deleted or hid the backup with the server's key): on a computer, with
+the family's recovery key, copy the bucket as it was before the attack and read that copy with restic:
+
+```bash
+read -r  -p 'Recovery keyID: ' RCLONE_B2_ACCOUNT
+read -rs -p 'Recovery applicationKey: ' RCLONE_B2_KEY; echo
+export RCLONE_B2_ACCOUNT RCLONE_B2_KEY
+rclone copy --b2-version-at "2026-12-01 00:00:00" :b2:<bucket>/nas ./backup-copy   # a time before the attack
+restic -r ./backup-copy snapshots
+```
+
+or, for a few files, `b2 file unhide b2://<bucket>/<path>`. Do it within the lifecycle window (30 days).
+
+What this does and doesn't protect against, honestly: the server's key can't remove a backup for good, so
+ransomware on the server, or someone with root on it, can't destroy the off-site copy, only hide it for 30
+days. Anyone with the Backblaze account's login or the recovery key can still delete everything, unless Object
+Lock is on (then only what's older than the lock period). Keep both with the family, not with whoever looks
+after the server.
 
 ## Automatic TV and film downloads (optional, after step 6)
 
@@ -720,13 +954,15 @@ Message-ID instead of downloading them again.
    folder name `[Gmail]/All Mail`: an account in another language (where it's called something else) isn't
    supported yet.
 3. **Takeout** ([takeout.google.com](https://takeout.google.com)): deselect all, select **Mail** (all mail,
-   MBOX format), export once, as `.zip`. Download it onto the pool, into its own folder per account, the same
-   way as the photo Takeout (step 7), and take the mail out of it (the server has Python, not `unzip`):
+   MBOX format), export once, as `.zip`, delivered to Drive. Get it onto the pool the same way as the photo
+   Takeout (step 7), into its own folder per account, and take the mail out of it (the server has Python, not
+   `unzip`):
 
    ```bash
+   obento takeout pull alex --to /tank/import/takeout-alex-gmail --match 'takeout-<date of this export>*.zip'
    mkdir -p /tank/import/takeout-mail/alex-gmail
    python3 -I -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract("Takeout/Mail/All mail Including Spam and Trash.mbox", sys.argv[2])' \
-     /tank/import/takeout/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
+     /tank/import/takeout-alex-gmail/takeout-<...>.zip /tank/import/takeout-mail/alex-gmail
    ```
 
    The file to import is `Takeout/Mail/All mail Including Spam and Trash.mbox` (spam and trash are left out by
@@ -782,6 +1018,166 @@ next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mai
 `/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
 
+## Temporary access
+
+A migration opens things that shouldn't stay open: OpenCloud app tokens, a read-only connection to someone's
+Google Drive, the Takeout zips (a full copy of everything), maybe a shared folder or a firewall port. The
+commands that open them record them; anything opened by hand gets recorded with `obento access open`:
+
+```bash
+obento access list                       # what's still open, and for how many days
+obento access list --stale 14            # only what's been open more than 14 days (--tsv for scripts)
+obento access close takeout-alex         # shows what closing does, asks, then does it
+obento access open immich-key-alex "Immich API key 'import' in alex's account" \
+  --manual "In Immich, alex's Account Settings > API Keys: delete the key 'import'"
+obento access open samba --since 2026-11-20   # a Samba share and port 445 from before obento access existed
+```
+
+Each entry has a command that closes it (run as root after you confirm) or a step to do by hand, or both; it
+stays on the list until it's done. `obento access open samba` knows how to close a Samba share: it removes
+Samba (`apt-get purge samba samba-common`, then `autoremove`) and every firewall rule for port 445, found by
+matching the rule rather than by its number; the shared folder's files stay. The list lives in
+`/var/lib/obento/temporary-access` (one small file per entry, written only by root; never put a password or
+token in it). Close everything once the family has signed off the import.
+
+## Share links for people without Tailscale (optional)
+
+Immich can share an album or a few photos with a link, but the link only opens on devices in your tailnet.
+The `share` module puts one small page on the internet so anyone with a link can open it (grandparents,
+friends), and nothing else: not Immich's sign-in, not the other apps, not the albums nobody shared.
+
+How it works: **Immich Public Proxy** ([github.com/alangrainger/immich-public-proxy](https://github.com/alangrainger/immich-public-proxy),
+actively maintained, AGPL-3.0, run unmodified from its `alangrainger/immich-public-proxy:4` image) sits between
+the internet and Immich. It has no Immich login or API key: for each link it asks Immich, as any visitor would,
+for what that link shares, and it answers every other address with an error. It only reads; it can't change or
+delete anything in Immich. It listens on `127.0.0.1:3013` only, and **Tailscale Funnel** publishes that one port
+on the internet as `https://tamago.<tailnet>.ts.net:10000`. Immich itself, and every other app, stays on the
+tailnet as before. Password-protected and expiring links keep working: the page asks for the password, and an
+expired link shows an error.
+
+Why port 10000: Funnel only offers 443, 8443 and 10000 on the server's `ts.net` name, and 443 and 8443 are
+already the apps' (Traefik answers 443 with the `domain` module; without it, `tailscale serve` uses 443 and
+8443). Some office and school networks block unusual ports; at home and on phones it works.
+
+1. **Allow Funnel for the server** in the Tailscale admin console → **Access controls**. In the policy file, add
+   (or extend) `nodeAttrs` (for a server tagged `tag:obento`, use that tag as the target; tamago itself isn't
+   tagged, so name its owner's account or `autogroup:member`):
+
+   ```json
+   "nodeAttrs": [
+     { "target": ["tag:obento"], "attr": ["funnel"] }
+   ]
+   ```
+
+   HTTPS Certificates must be on (the DNS page), as for the apps.
+2. **Turn it on**: add `share` to `MODULES` in `~/obento/.env`, then `obento update && obento up`. `install.sh`
+   prints the page's address and starts Funnel on port 10000 (`sudo tailscale funnel status` shows
+   `https://tamago.<tailnet>.ts.net:10000 (Funnel on)` pointing at `http://127.0.0.1:3013`, and nothing else).
+3. **Tell Immich to make links with that address**: Immich → **Administration → Settings → Server → External
+   Domain** → `https://tamago.<tailnet>.ts.net:10000` → **Save**. Links made before still carry the old address;
+   copy them again from **Sharing** if they were sent already. (With the `domain` module this replaces
+   `https://photos.home.example.com` there; Immich only uses it for share links.)
+4. **Check from outside the tailnet** (phone on mobile data with Tailscale off): open a shared link; it shows the
+   photos. `https://tamago.<tailnet>.ts.net:10000/` and any made-up address give an error, and
+   `https://tamago.<tailnet>.ts.net` (Immich) doesn't answer at all.
+
+What's public, exactly: whatever someone shared with a link in Immich, while the link is valid, to anyone who
+has the link (links are long random keys, but can be forwarded). The server's `ts.net` name becomes visible on
+the internet (it was already in public certificate logs). Downloads are off on the page by default; Immich's
+"Allow download" on a link doesn't change that. To allow them, change `CONFIG` in `modules/share/compose.yml`
+(`"allowDownload": 1`, [IPP's options](https://docs.ipp.nz/config/)).
+
+**Your own tunnel instead of Funnel** (for example **Cloudflare Tunnel** with your own name such as
+`share.example.com`): set `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL=https://share.example.com` in `.env`, point
+the tunnel at `http://127.0.0.1:3013` only, and use that address as Immich's External Domain. In Cloudflare,
+add a cache rule that bypasses the cache for `/share/video/*`, or videos may not play. Note that Cloudflare
+then decrypts the traffic, so it can see the shared photos; Funnel passes them through encrypted.
+
+**Off**: remove `share` from `MODULES`, then `obento update && obento up`. `install.sh` turns off the Funnel on
+port 10000 (only if it points at the share page) and `obento up` removes the app. Set Immich's External Domain
+back; links already sent stop working.
+
+## Support access (optional)
+
+For a server someone else looks after (an installer, a relative): a separate account for them that can't sign
+in until the family lets it, for as long as the family chooses, with every session recorded where the family
+can see it. The owner's own account and access aren't changed.
+
+**On the server** (`support` module):
+
+```bash
+sudo obento support on [hours]   # let the support account sign in, for 4 hours (SUPPORT_HOURS) or as many as given (up to 168)
+sudo obento support off          # lock it again now; ends its open sessions
+sudo obento support status       # on or off, until when, what's running
+sudo obento support log          # when it was on and off, each session, and every recorded session
+sudo obento support log <TSID>   # replay one recorded session, as it looked on screen
+```
+
+Turning it on or off, and the first session in each half hour, also send an alert to the family's phones.
+When the time runs out, a timer (`obento-support-expire.timer`, every minute) locks the account and ends its
+sessions.
+
+To set it up: add `support` to `MODULES` (optionally `OPERATOR_USER`, `OPERATOR_SSH_KEYS`, `SUPPORT_HOURS` in
+`.env`), then `obento update`. `install.sh` creates the account (`obento-support`, home `/var/lib/obento-support`,
+no password) locked. It refuses to manage an account it didn't create, so it can't lock out the owner by
+mistake.
+
+How it works:
+
+- **Off**: the account has no sudo rule, its login shell is `nologin` and it has expired, so neither SSH with a
+  key nor Tailscale SSH can start a session or a command.
+- **On**: `/etc/sudoers.d/obento-support` gives it sudo, and its login shell is `support-shell.sh`, which runs
+  every session (interactive, a single command, `scp`) through `sudo`. sudo's own I/O logging records
+  everything typed and shown, in that session and in every `sudo` inside it, to `/var/log/obento-support`
+  (root only; `sudoreplay` plays it back). Session start and end, and on/off, go to the journal
+  (`journalctl -t obento-support`).
+- **Keys**: over Tailscale SSH, who may sign in as the account is decided by the tailnet policy (below).
+  `OPERATOR_SSH_KEYS` adds keys for plain SSH from the home network, in a root-owned file the account can't
+  change.
+
+**The tailnet policy.** The family's tailnet decides who can even reach the server. A starting point is
+[`modules/support/tailscale-policy.json`](../modules/support/tailscale-policy.json) (Tailscale's policy file is
+HuJSON, so comments are allowed when you paste it; the file itself is plain JSON). Replace the email addresses
+and `family-admin` (the owner's account name on the server). It:
+
+- tags the server `tag:obento` (owned by the family's admins; join it with `sudo tailscale up --ssh
+  --advertise-tags=tag:obento`). Tagging changes who the server belongs to in Tailscale, and the default rule
+  ("everyone may SSH into their own devices") then no longer covers it, which is why the policy has its own
+  rules for the family. On a server the owner already reaches with their own account (like tamago), put the
+  family rules in the policy before tagging it, or the owner's own Tailscale SSH stops working.
+- gives the family (`group:family`) every port on the server, and their own devices to each other.
+- gives the support people (`group:obento-support`) **only port 22** on the server, not the apps, and only as
+  the `obento-support` account, with `"action": "check"`: Tailscale makes them sign in again in the browser
+  at least every hour (`checkPeriod`).
+
+What the family toggles, and where:
+
+| To | Do | Enforced by |
+|---|---|---|
+| Let support in for a while | `sudo obento support on 4` | The server: the account is locked otherwise |
+| End it now | `sudo obento support off` | The server |
+| See what was done | `sudo obento support log` | The server's recording (see the limits below) |
+| Stop a support company for good | Admin console → **Access controls**: remove them from `group:obento-support` (or **Users** → remove) | Tailscale |
+
+Give support people the **Member** role in the tailnet, not Admin: an admin can edit the policy file and so
+change these rules.
+
+**What is and isn't enforced**, honestly:
+
+- Enforced: the account can't sign in while support is off, by any route (Tailscale SSH or plain SSH). It's
+  locked again when the time runs out, even across a reboot. Support people can't reach the apps' ports over
+  the tailnet with the policy above. The owner's account, SSH settings and firewall aren't changed.
+- Recorded on the server, so not tamper-proof: while support is on, the account has root (it needs it to
+  work), and root can in principle delete or edit local logs, extend its own time (the alert then says the
+  support account did it), or leave something running. What it can't take back are the alerts already on the
+  family's phones: on, off, and "Support is working on the server" at the start of each session. The
+  recording also captures anything typed in a session, passwords included, so it's root only.
+- Recordings off the server: Tailscale can record Tailscale SSH sessions to a separate recorder machine that
+  support can't reach (`"recorder"` and `"enforceRecorder": true` on the support rule). As of December 2026
+  Tailscale no longer offers this (`tsrecorder`) to new tailnets, and ends it for existing ones in August
+  2027; its replacement, Tailscale PAM, is a paid enterprise product. Until there's a practical option, the
+  server's own recording plus the phone alerts are what backs "every session is logged".
+
 ## Routine (automatic)
 
 The jobs that keep the hard drives busy for long (scrub, SMART self-tests, backup, the mail archive's weekly
@@ -800,6 +1196,7 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |
+| Support access runs out (module support) | checked every minute | "Support access off" |
 | Updates: Ubuntu, Docker, Tailscale, Node.js (not the kernel) | nightly, ~6 am | — (log: `/var/log/unattended-upgrades/`) |
 | Docker cleanup (old image layers, build cache) + reboot check | Sundays 4:30 am | "Reboot needed" when an update asks for one |
 
@@ -854,6 +1251,7 @@ first and back to the server's address afterwards.
      ethernets:
        eno1:
          dhcp4: true
+         dhcp-identifier: mac    # so the reservation by MAC (next step) applies
    EOF
    sudo chmod 600 /etc/netplan/01-ethernet.yaml
    sudo netplan apply
@@ -889,3 +1287,55 @@ If something breaks (NVMe, ZFS, network): reboot, choose **Advanced options for 
 previous kernel. Ubuntu keeps it installed. Don't pick the original 6.8 kernel on an Ethernet-only server: it
 can't see the Ethernet port, so the server has no network until you bring Wi-Fi back at its keyboard
 (`sudo mv /root/02-wifi.yaml /etc/netplan/ && sudo netplan apply`).
+
+## Updating several servers (canary first)
+
+With more than one server, update one first (the canary: `tamago`), live with it for a few days, then bring
+the others to exactly what it runs. Each server is still updated over SSH, one at a time; there's no central
+switch.
+
+**What each server runs.** `obento version` prints the obento commit `install.sh` last installed and every
+running app's exact image (tag, version and digest). Run it when you hand a server over, and paste the output
+into your notes for that household.
+
+**App versions.** The compose files name tags (`latest`, `release`, `4`), so `obento upgrade` gets whatever is
+newest that day. To give every server the same tested versions:
+
+1. On the canary, put `OBENTO_PINS=off` in its `.env` (then `obento update`): it always follows the newest
+   versions and is what the others are pinned to.
+2. Upgrade the canary: `obento update && obento upgrade`. Check it over the next days: every app opens, phones
+   back up photos, Immich's version matches its release notes' requirements, the weekly report and backups
+   arrive.
+3. Freeze what it runs, on your Mac, and commit it:
+
+   ```bash
+   ssh -t tamago 'obento version --freeze > /tmp/versions.env'   # asks for the sudo password
+   scp tamago:/tmp/versions.env compose/versions.env
+   git diff compose/versions.env                                  # only versions moving forward
+   git add compose/versions.env && git commit -m "Pin app versions from tamago" && git push
+   ```
+
+   Every app running on the canary is pinned by digest (`OBENTO_IMAGE_<APP>`); apps it doesn't run (modules it
+   doesn't have) keep their compose tags, and the freeze says which.
+4. On each other server, one at a time: `obento update && obento upgrade`, then `obento status` and
+   `obento version`. `obento upgrade` downloads exactly the pinned images.
+
+Never move a pin backwards, and never pin a server to versions older than it already runs: Immich and other
+apps upgrade their databases on start and can't go back. A server that got ahead (someone ran `obento upgrade`
+before pins existed, or on a newer canary) waits until the canary catches up. Immich's server and
+machine-learning images must come from the same release, which a freeze from one running server guarantees;
+the Immich database image (`OBENTO_IMAGE_DATABASE`) only changes when the compose file's tag does, following
+Immich's release notes. To hold one server back on one app, put that app's `OBENTO_IMAGE_<APP>` line in its
+own `.env`: `.env` wins over `compose/versions.env`. Without `compose/versions.env` in the repo, nothing is
+pinned and every server behaves as before.
+
+**obento itself.** Every server pulls the same branch, so a commit reaches a server when someone runs
+`obento update` there. Run it on the canary first, and on the others after a few quiet days.
+
+**Kernels.** Kernels are held everywhere and upgraded by hand ("Kernel updates" above). Upgrade the canary,
+use it for a week, then the others one at a time, at a time nobody needs them, each with someone able to
+reach it if it doesn't come back. Check after each reboot: `uname -r`, `ip -br addr` (the usual address on
+the Ethernet port), `obento status`, `zpool status`.
+
+**Reboots.** Ubuntu's own updates install themselves every night everywhere; "Reboot needed" alerts say when a
+server wants a restart. Reboot the canary first, then the others, at quiet times, one at a time.

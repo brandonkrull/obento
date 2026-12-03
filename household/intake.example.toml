@@ -1,0 +1,116 @@
+# Household intake: everything the discovery call learns, in one file. household/household turns it into the
+# box's .env, the printed household record and the device setup pages (docs/HOUSEHOLD-TOOLS.md).
+#
+# Copy it OUTSIDE this repository (for example ~/obento-households/<household>/intake.toml) and fill it in. It
+# holds names and email addresses, so it belongs in the operator's records, never in git. No passwords go in
+# here: secrets are generated or taken from the operator's Bitwarden vault (see [secrets]).
+#
+# Everything below is a made-up example.
+
+[household]
+# Shown on the record, the device pages and the portal.
+name = "The Rivera household"
+# The server's host name (as in `ssh <server>` and <server>.<tailnet>.ts.net).
+server = "bento"
+tier = "home"                       # home or private
+timezone = "America/Los_Angeles"
+# Where the box stands, for the emergency sheet.
+location = "Hall closet, on the shelf beside the router"
+runs_it = "Alex Rivera"
+helper = "Jordan Lee, (555) 010-0123"
+bitwarden_organization = "Rivera household"
+# Where the setup's code lives (github.com/<account>/obento).
+code = "github.com/example-installer/obento"
+
+[care]
+# How to reach us: printed on the household record.
+by = "Obento"
+contact = "Casey, your installer"
+phone = "(555) 010-0100"
+email = "care@example.com"
+hours = "Weekdays 9 to 6; urgent problems any time"
+partner = "Example Home Tech, (555) 010-0199"
+
+[network]
+# Own web addresses (photos.<domain>, ...): the domain, or "" for <server>.<tailnet> addresses.
+domain = "home.example.com"
+# The tailnet's name (Tailscale admin console, DNS page), used when there's no domain.
+tailnet = "tail1234a.ts.net"
+tailscale_login = "rivera.family@example.com"
+tailscale_admins = ["Alex Rivera", "Sam Rivera"]
+registrar = "Example Registrar"
+domain_renews = "2027-11-30"
+desec_account = "rivera.family@example.com"
+
+[backup]
+# The family's Backblaze B2 bucket; RESTIC_REPOSITORY is built from these.
+endpoint = "s3.us-west-004.backblazeb2.com"
+bucket = "rivera-obento-backup"
+path = "nas"
+backblaze_account = "rivera.family@example.com"
+
+[alerts]
+ntfy_url = "https://ntfy.sh"
+# Also email high and urgent alerts here (needs NTFY_TOKEN on ntfy.sh); "" for none.
+email = ""
+
+[setup]
+# Modules (modules/README.md). domain, mail and downloads need [network] domain.
+modules = ["domain", "opencloud", "ups", "mail"]
+# For planning the drives and the migration, not used in .env.
+photo_library_gb = 420
+
+[env]
+# Any other .env setting, written as is. Keys must exist in .env.example (or be HOST_<NAME>). Secrets don't go
+# here. A new box starts with its data on the SSD (/srv); after RUNBOOK step 6, set the /tank paths here.
+POOL_WARN_PCT = 80
+OPENCLOUD_APP_TOKENS = true
+PORTAL_TITLE = "The Rivera household"
+
+[secrets]
+# Where each secret comes from. Never the value itself.
+#   "generate"   made up here, or reused: kept in the operator vault as "<vault_prefix> <KEY>"
+#   "vault:<item name>"                       the password of that item in the operator vault
+#   { vault = "<item name>", field = "username" }   or "password", "notes", or a custom field's name
+#   "empty"      left blank (filled in later, for example IMMICH_API_KEY)
+# NTFY_TOPIC, IMMICH_DB_PASSWORD, OPENCLOUD_ADMIN_PASSWORD and RESTIC_PASSWORD are "generate" unless set here.
+vault_prefix = "obento rivera"
+AWS_ACCESS_KEY_ID = { vault = "obento rivera B2 key", field = "username" }
+AWS_SECRET_ACCESS_KEY = { vault = "obento rivera B2 key", field = "password" }
+DESEC_TOKEN = "vault:obento rivera deSEC token"
+
+[[people]]
+# One [[people]] table per person.
+#   name       as printed on their device page
+#   username   their name on the server: OpenCloud, Jellyfin and the mail archive (a-z, 0-9, -)
+#   login      the email they sign in to Immich and Bitwarden with
+#   role       adult or child: adults get every app and server alerts, children Tailscale, photos and films
+#   apps       optional: exactly which apps (tailscale immich opencloud bitwarden jellyfin mail ntfy)
+#   devices    iphone, ipad, mac (others are listed as "set up with your installer")
+#   google, apple, photos_gb   for the migration plan; tailscale, archive_name   only if they differ
+name = "Alex Rivera"
+username = "alex"
+login = "alex@example.com"
+role = "adult"
+google = ["alex.rivera@example.com"]
+apple = "alex@example.com"
+devices = ["iphone", "mac"]
+photos_gb = 260
+
+[[people]]
+name = "Sam Rivera"
+username = "sam"
+login = "sam@example.com"
+role = "adult"
+google = ["sam.rivera@example.com"]
+apple = "sam@example.com"
+devices = ["iphone", "ipad"]
+photos_gb = 150
+
+[[people]]
+name = "Maya Rivera"
+username = "maya"
+login = "maya@example.com"
+role = "child"
+devices = ["ipad"]
+photos_gb = 10

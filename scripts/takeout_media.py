@@ -8,7 +8,7 @@ name it is uploaded under ("IMG_1234.MOV"), so the verifier and the uploader agr
 
 Exports can be extracted folders or the Takeout .zip files themselves; entries() walks both.
 """
-import json, os, time, urllib.error, urllib.request, zipfile
+import json, os, sys, time, urllib.error, urllib.request, zipfile
 
 MEDIA = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".gif", ".webp", ".tif", ".tiff", ".bmp",
          ".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2",
@@ -117,7 +117,7 @@ def _zip_entries(zpath, prefix):
     try:
         z = zipfile.ZipFile(zpath)
     except (OSError, zipfile.BadZipFile) as e:
-        print(f"  can't read {zpath}: {e}")
+        print(f"  can't read {zpath}: {e}", file=sys.stderr)
         return
     with z:
         infos = z.infolist()
@@ -155,7 +155,7 @@ def search_assets(url, key, progress=True):
             raise
         out.extend(_search_pages(url, key, {"isVisible": False}, progress, len(out)))
     if progress:
-        print()
+        print(file=sys.stderr)
     return out
 
 
@@ -169,5 +169,5 @@ def _search_pages(url, key, base, progress, before):
         nxt = assets.get("nextPage")
         page = int(nxt) if nxt else 0
         if progress:
-            print(f"\r  fetched {before + len(items)} assets from Immich", end="", flush=True)
+            print(f"\r  fetched {before + len(items)} assets from Immich", end="", flush=True, file=sys.stderr)
     return items

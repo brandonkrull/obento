@@ -1,0 +1,66 @@
+# Settings for the family's verification report (RUNBOOK "Before anything is deleted from Google").
+#   cp migration-report.example.toml migration-report.toml   (git-ignored: it names your family)
+#   obento report migration migration-report.toml
+#
+# Per person, where each export is (what was in Google) and where the home copy is. Leave out a service a
+# person doesn't use. Each [[person.<service>]] can repeat (account = "..." tells them apart in the report).
+# Paths may use ~ and wildcards. API keys are read from a file or an environment variable, never written here.
+
+household = "The Example family"
+prepared_by = ""                      # your name, shown under the title
+env_file = "~/obento/.env"            # where immich_key_env and IMMICH_URL are looked up after the environment
+# rclone = "rclone"                   # the rclone to run for remote listings
+
+[[person]]
+name = "Alex"
+
+[[person.photos]]
+# The Takeout zips (only their table of contents is read) or extracted folders.
+takeout = ["/tank/import/takeout/takeout-*.zip"]
+# This person's own Immich API key (Immich > Account Settings > API Keys): Immich only lists the key
+# owner's photos. Either the name of an environment variable (or a line in env_file)...
+immich_key_env = "IMMICH_API_KEY"
+# ...or a file holding just the key (chmod 600):
+# immich_key_file = "~/.config/obento/immich-alex.key"
+# immich_url = "http://localhost:2283"
+# Or, instead of asking Immich, use verify-takeout.py's missing.txt from the same Takeout:
+# missing_file = "~/missing.txt"
+
+[[person.files]]
+# What was in Google: an rclone remote ("gdrive:"), saved 'rclone lsjson -R --files-only' output (.json),
+# or the checked copy on the pool (RUNBOOK step 8).
+google = "/tank/import/gdrive-alex"
+# What OpenCloud has: an rclone remote (needs the app token of RUNBOOK step 8.5) or a saved listing.
+home = "~/reports/opencloud-alex.json"
+
+[[person.mail]]
+account = "Gmail"
+# The Takeout's .mbox, or the zip that holds it.
+takeout = "/tank/import/takeout-mail/alex-gmail/Takeout/Mail/All mail Including Spam and Trash.mbox"
+archive = "/tank/mail/alex/mail/Gmail"
+
+# [[person]]
+# name = "Sam"
+# ...
+
+# The household's decisions. Each one explains the items it matches, so they show as explained, not missing.
+#   service       photos, files or mail (required)
+#   reason        what the family reads (required)
+#   person        only for this person (default: everyone); account: only this account
+#   match         path patterns (* matches anything, including /); for mail, the Message-ID
+#   no_extension  true: files without a file extension (photos)
+#   labels        Gmail labels (mail)
+#   status        "explained" (default) or "pending": still to do, so the report isn't ready to sign
+#   count         items no listing shows (they're added to what was found in Google)
+# An entry with none of match, no_extension, labels or count is a note shown with that service.
+
+[[exception]]
+service = "files"
+match = "Google Photos/*"
+reason = "Drive's \"Google Photos\" folder: these photos are kept in Immich, so they were left out of Files on purpose."
+
+[[exception]]
+service = "photos"
+no_extension = true
+status = "pending"
+reason = "Live Photo clips Google saved without a file extension. Still to be imported."
