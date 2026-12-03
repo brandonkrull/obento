@@ -112,32 +112,69 @@ if command -v flock >/dev/null; then
   flock -n 9 || die "a migration for $PERSON is already running"
 fi
 
+# ---------------------------------------------------------------------------------------------- obento access
+# What this keeps open (the API key, the iCloud session, the staged copies) goes on the 'obento access' list,
+# with how to close it, so it's never forgotten. Ids: immich-key-<person>, icloud-session-<person>,
+# staging-<person>. The list is readable by everyone: descriptions name paths, never secrets.
+ACCESS="$SCRIPTS/access.sh"
+ID_KEY="immich-key-$PERSON" ID_SESSION="icloud-session-$PERSON" ID_STAGING="staging-$PERSON"
+
+# access_open <id> <description> <access.sh open options...>: once; a re-run finds it recorded and says nothing.
+access_open() {
+  [[ -x "$ACCESS" ]] || { warn "obento access isn't installed: $1 isn't on its list"; return 0; }
+  local out
+  out="$("$ACCESS" open "$@" 2>&1)" || { warn "couldn't record $1 with obento access: $out"; return 0; }
+  [[ "$out" != Recorded* ]] || log "$out"
+}
+access_is_open() {
+  [[ -x "$ACCESS" ]] && "$ACCESS" list --tsv 2>/dev/null | cut -f1 | grep -qx "$1"
+}
+# access_close <id> [--yes]: close it through obento access (which runs the recorded command).
+access_close() {
+  access_is_open "$1" || return 0
+  "$ACCESS" close "$@"
+}
+
 # ---------------------------------------------------------------------------------------------- status, finish
 if [[ $ACTION == status ]]; then
   echo "Migration for $PERSON ($DIR):"
   if [[ -s "$STATE" ]]; then sed 's/^/  /' "$STATE"; else echo "  nothing yet"; fi
   [[ -f "$KEY_STORE" ]] && echo "  Immich API key: stored (deleted by --finish)"
   [[ -d "$SESSION" ]] && echo "  iCloud session: stored (deleted by --finish)"
+  for id in "$ID_KEY" "$ID_SESSION" "$ID_STAGING"; do
+    access_is_open "$id" && echo "  open on the 'obento access' list: $id"
+  done
   exit 0
 fi
 
 if [[ $ACTION == finish ]]; then
-  rm -f "$KEY_STORE"
+  # The session and the staged copies close by themselves; the key also needs a step in Immich.
+  access_close "$ID_SESSION" --yes || true
+  access_close "$ID_STAGING" --yes || true
   rm -rf "$SESSION"
   staging="$(state_get STAGING)"
   if [[ -n "$staging" && -f "$staging/.obento-staging" ]]; then
     rm -rf "$staging"
     log "Removed the staged clip copies in $staging (the originals are untouched)"
   fi
-  state_set FINISHED "$(now)"
+  rm -f "$KEY_STORE"
   log "Removed $PERSON's stored Immich API key and iCloud session from this server."
+  state_set FINISHED "$(now)"
+  if access_is_open "$ID_KEY"; then
+    if [[ -t 0 ]]; then
+      echo "The key itself is still valid in Immich until it's deleted there:"
+      access_close "$ID_KEY" || true
+    fi
+    access_is_open "$ID_KEY" && echo "Once the key is deleted in Immich: obento access close $ID_KEY"
+  elif [[ ! -x "$ACCESS" ]]; then
+    echo "In Immich, signed in as $PERSON: Account Settings > API Keys, delete the key made for the migration."
+  fi
   cat <<EOF
-Still to do by hand:
-  - In Immich, signed in as $PERSON: Account Settings > API Keys, delete the key made for the migration.
+Also by hand:
   - iCloud (if used): Apple's own list of signed-in sessions is under Settings > [name] > Sign-In & Security
     on the iPhone; nothing of Apple's is left on this server.
   - Once the family has signed off the import: delete the Takeout or download folder
-    ($(state_get SOURCE)) and $DIR/logs.
+    ($(state_get SOURCE); 'obento access list' shows whether it's recorded) and $DIR/logs.
 EOF
   exit 0
 fi
@@ -209,6 +246,9 @@ printf 'x-api-key: %s\n' "$KEY" > "$header"
 trap 'rm -f "$header"' EXIT
 me="$(curl -fsS -m 30 -H @"$header" "$SERVER/api/users/me" 2>&1)" \
   || die "Immich at $SERVER didn't accept the key: ${me//"$KEY"/[redacted]}"
+# The key's name (not secret), so the step that deletes it in Immich can name it. Newer Immich only.
+key_name="$(curl -fsS -m 30 -H @"$header" "$SERVER/api/api-keys/me" 2>/dev/null \
+  | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("name","")[:60].replace("\n"," "))' 2>/dev/null || true)"
 rm -f "$header"
 account="$(printf '%s' "$me" | python3 -I -c 'import json,sys; u=json.load(sys.stdin); print(u.get("id",""), u.get("name",""), "<"+u.get("email","")+">")')"
 account_id="${account%% *}"
@@ -220,6 +260,11 @@ if [[ "$(state_get ACCOUNT)" != "$account_id" ]]; then
   fi
   state_set ACCOUNT "$account_id"
 fi
+named=""
+[[ -z "$key_name" ]] || named=" '$key_name'"
+access_open "$ID_KEY" "Immich API key$named for $PERSON's photo import, kept on this server in $KEY_STORE" \
+  --close "rm -f -- $(printf '%q' "$KEY_STORE")" \
+  --manual "In Immich, signed in as $PERSON: Account Settings > API Keys, delete the key$named (it still works until then)"
 
 # ---------------------------------------------------------------------------------------------- helpers
 # Remove the key from anything immich-go prints or logs (an older immich-go logged it in full).
@@ -324,6 +369,8 @@ icloud_download() {
   [[ -n "$APPLE_ID" ]] || die "--apple-id is needed for iCloud (the person's Apple Account email)"
   command -v docker >/dev/null || die "docker is needed for icloudpd"
   install -d -m 700 "$SESSION" "$SOURCE"
+  access_open "$ID_SESSION" "$PERSON's iCloud sign-in session (cookies, not the password), kept in $SESSION" \
+    --close "rm -rf -- $(printf '%q' "$SESSION")"
   log "iCloud: $PERSON signs in ($APPLE_ID). They type their password and the code from their iPhone;"
   log "        neither is stored. Needs 'Access iCloud Data on the Web' on (iPhone: Settings > [name] > iCloud)."
   [[ -t 0 ]] || die "signing in to iCloud needs a terminal: run this in an interactive ssh session"
@@ -403,6 +450,9 @@ if want clips; then
     RESULT[clips]="done before ($(state_get DONE_clips))"
   else
     log "clips: looking for photos and videos without a file extension in $SOURCE"
+    # Removed only if it's ours (the marker live-clips.py writes): hard links and copies, the originals stay.
+    access_open "$ID_STAGING" "Copies of $PERSON's Live Photo clips staged for upload in $STAGING" \
+      --close "[ ! -f $(printf '%q' "$STAGING/.obento-staging") ] || rm -rf -- $(printf '%q' "$STAGING")"
     python3 -I "$SCRIPTS/live-clips.py" stage "$SOURCE" "$STAGING"
     staged=$(( $(wc -l < "$STAGING/manifest.tsv") - 1 ))
     if (( staged == 0 )); then
