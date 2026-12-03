@@ -411,6 +411,8 @@ docs/
   MAC-SETUP.md             a Mac: Tailscale, ssh, and the apps
   IOS-SETUP.md             iPhone and iPad: Tailscale and the apps, for the whole family
   HANDOVER.md              if the admin is unavailable: shared access, new and lost devices, recovery
+  INSTALL-PLAYBOOK.md      installing obento for a family as a service: phases, and the automation gaps left
+  BRAND-BRIEF.md           the service's positioning, tiers, promises, voice, look and LA/OC launch
   SHARING-CHECKLIST.md     for the family: what they share in Google Photos, marked keep, move or drop
   HOUSEHOLD-TOOLS.md       the household tools: intake, .env, household record, device pages, passwords
 ```
