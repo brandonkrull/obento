@@ -1,0 +1,16 @@
+<ol class="steps">
+<li><strong>Install the backup reader.</strong> Open PowerShell (Start menu, type PowerShell, press Enter) and type:
+<pre>winget install --exact --id restic.restic</pre>
+Then close PowerShell and open it again, so it finds the new program.</li>
+<li><strong>Open the backup.</strong> In PowerShell, type these lines. Nothing happens until the last one; then they ask for three values from the sealed key, and restic asks for the backup password itself (it doesn't show as you type, and it asks again for each step).
+<pre>&amp; {
+$$env:RESTIC_REPOSITORY = Read-Host 'Repository'
+$$env:AWS_ACCESS_KEY_ID = Read-Host 'Key ID'
+$$env:AWS_SECRET_ACCESS_KEY = Read-Host 'Application key'
+restic snapshots }</pre>
+If that lists the daily backups, the key is right.</li>
+<li><strong>Copy out the photos</strong> into a folder called Restore in your home folder:
+<pre>$restore_photos</pre>
+$restore_mail</li>
+<li><strong>Open them.</strong> In the Photos app choose Folders, Add a folder, and pick the Restore folder. Dates come from the photos themselves.</li>
+</ol>

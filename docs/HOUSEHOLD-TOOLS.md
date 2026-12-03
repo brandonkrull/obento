@@ -111,7 +111,7 @@ might need it, each told which page is theirs (page 2). Its values belong on pap
 | 6 | Accounts and renewals | modules, `[network] domain_renews` |
 | 7 | If something happens to one of us | `[succession]`: what was set up at install |
 | 8 | For the executor or trustee | (the same for every family) |
-| 9 | Getting the photos back without the server | `IMMICH_UPLOAD_LOCATION`, `MAIL_LOCATION` |
+| 9 | Getting the photos back without the server, on a Mac or a Windows PC | `IMMICH_UPLOAD_LOCATION`, `MAIL_LOCATION`, `[succession] recover_on` (or the adults' devices) |
 | 10 | Who may instruct Obento, signed | `[[succession.instruct]]` |
 | 11 | The Obento Promises | `PROMISES` in `household.py` (the brand brief) |
 | 12 | How to reach us; revision log | `[care]` |

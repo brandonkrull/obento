@@ -250,24 +250,9 @@ $account_rows
 <div class="head">
 <p class="eyebrow">For a technical helper</p>
 <h1>Getting the photos back without the server</h1>
-<p class="lede">No server and no Obento needed: just a Mac with internet, free space at least the size of the photo library, the emergency sheet (page 4) and the sealed key (page 5).</p>
+<p class="lede">No server and no Obento needed: just $recovery_computer with internet, free space at least the size of the photo library, the emergency sheet (page 4) and the sealed key (page 5).</p>
 </div>
-<ol class="steps">
-<li><strong>Install the backup reader.</strong> Install Homebrew (instructions at brew.sh), then in Terminal:
-<pre>brew install restic</pre></li>
-<li><strong>Open the backup.</strong> In Terminal type <code>bash</code>, press Return, and paste these lines. They ask for the four values from the sealed key; the secret ones don't show as you type.
-<pre>read -r  -p 'Repository: ' RESTIC_REPOSITORY
-read -r  -p 'Key ID: ' AWS_ACCESS_KEY_ID
-read -rs -p 'Application key: ' AWS_SECRET_ACCESS_KEY; echo
-read -rs -p 'Backup password: ' RESTIC_PASSWORD; echo
-export RESTIC_REPOSITORY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD
-restic snapshots</pre>
-If that lists the daily backups, the key is right.</li>
-<li><strong>Copy out the photos</strong> into a folder called Restore in your home folder:
-<pre>$restore_photos</pre>
-$restore_mail</li>
-<li><strong>Open them.</strong> In the Photos app choose File, Import, and pick the Restore folder. Dates come from the photos themselves.</li>
-</ol>
+$recovery_steps
 <p class="small"><strong>Rebuilding the whole server</strong> (albums, files, passwords) is a longer job for an experienced helper: the step-by-step guide is in the setup's code (address on page 4), file docs/HANDOVER.md, part 4.</p>
 <div class="foot"><span>$footer_name · $fp9</span><span>Page 9 of 12</span></div>
 </section>

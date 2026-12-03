@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "record"
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
 PAGES = {
     1: "Cover", 2: "How to use this record", 3: "What your family has", 4: "Emergency sheet",
     5: "Sealed backup key", 6: "Accounts and renewals", 7: "If something happens to one of us",
@@ -36,6 +36,8 @@ PAGES = {
 }
 # The only page that may ever show a secret (tests hold every other page to it).
 SECRET_PAGE = 5
+# The computers page 9 can give recovery steps for: templates/record/recover-<name>.html.
+RECOVERY_COMPUTERS = {"mac": "a Mac", "windows": "a Windows PC"}
 # Fields shown only through a fragment (a sentence or the seal), not by a placeholder of their own.
 FRAGMENT_FIELDS = {"registrar", "domain_renews", "key_id", "app_key", "backup_password"}
 # Placeholders that differ between printings of the same record, so they're left out of fingerprints.
@@ -91,6 +93,19 @@ def flag(value) -> str | None:
 
 
 # ---------- the values ----------
+
+def recovery_computer(intake: dict) -> str:
+    """Which computer page 9's steps are for: [succession] recover_on, or else a Windows PC when an adult has
+    one and none has a Mac, or else a Mac."""
+    chosen = str(intake.get("succession", {}).get("recover_on") or "").lower()
+    if chosen:
+        if chosen not in RECOVERY_COMPUTERS:
+            raise ValueError(f"[succession] recover_on must be one of: {', '.join(RECOVERY_COMPUTERS)}.")
+        return chosen
+    devices = {str(d).lower() for p in intake.get("people", []) if p.get("role") == "adult"
+               for d in p.get("devices", [])}
+    return "windows" if "windows" in devices and "mac" not in devices else "mac"
+
 
 def build_fields(intake: dict, env: dict, addr: dict, mods: list, today: datetime.date) -> dict[str, Field]:
     """Every value the record shows, keyed by its placeholder in record.html."""
@@ -216,12 +231,16 @@ def fragments(intake: dict, env: dict, mods: list, fields: dict[str, Field], pro
     seal_how = ("They’re printed below from the server’s settings." if printed
                 else "Fill them in from Bitwarden.")
 
+    computer = recovery_computer(intake)
     upload = env.get("IMMICH_UPLOAD_LOCATION") or "/tank/photos"
-    restore_photos = esc(f"restic restore latest --target ~/Restore --include {upload}/library "
+    target = "$HOME\\Restore" if computer == "windows" else "~/Restore"
+    restore_photos = esc(f"restic restore latest --target {target} --include {upload}/library "
                          f"--include {upload}/upload")
     mail_location = env.get("MAIL_LOCATION") or "/tank/mail"
     restore_mail = (f'For the email archive, run it again with <code>--include {esc(mail_location)}</code>.'
                     if "mail" in mods else "")
+    recovery_steps = string.Template((TEMPLATE_DIR / f"recover-{computer}.html").read_text()).substitute(
+        restore_photos=restore_photos, restore_mail=restore_mail)
 
     instruct = [p for p in intake.get("succession", {}).get("instruct", []) if isinstance(p, dict)]
     rows = []
@@ -244,7 +263,8 @@ def fragments(intake: dict, env: dict, mods: list, fields: dict[str, Field], pro
     registrar_renews = (f'{pair["registrar"]}, renews on {pair["domain_renews"]}' if "domain" in mods
                         else "No web address of its own")
     return {"inventory_rows": inventory_rows, "account_rows": account_rows, "seal_fields": seal_fields,
-            "seal_how": seal_how, "restore_photos": restore_photos, "restore_mail": restore_mail,
+            "seal_how": seal_how, "recovery_steps": recovery_steps,
+            "recovery_computer": RECOVERY_COMPUTERS[computer],
             "instruct_rows": instruct_rows, "promise_items": promise_items, "screen_notes": screen_notes,
             "registrar_renews": registrar_renews}
 

@@ -79,10 +79,35 @@ class RecordTest(unittest.TestCase):
                 self.assertIn(f"Page {n} of 12", section)
 
     def test_nothing_unfilled_reaches_paper(self):
-        for n, section in pages(render(*example())[0]).items():
-            words = visible(section)
-            for leak in ("None", "$", "{", "}"):
-                self.assertNotIn(leak, words, f"page {n}")
+        for computer in record.RECOVERY_COMPUTERS:
+            for n, section in pages(render(*example(succession__recover_on=computer))[0]).items():
+                words = visible(section)
+                if n == 9:  # the steps themselves: a shell block in braces, PowerShell's $env: and $HOME
+                    words = re.sub(r"\{ read|; \}|& \{|snapshots \}|\$env:|\$HOME", "", words)
+                for leak in ("None", "$", "{", "}"):
+                    self.assertNotIn(leak, words, f"page {n} ({computer})")
+
+    def test_recovery_steps_for_the_familys_computer(self):
+        mac = pages(render(*example())[0])[9]
+        self.assertIn("brew install restic", mac)
+        self.assertIn("a Mac with internet", mac)
+        self.assertNotIn("winget", mac)
+        windows = pages(render(*example(succession__recover_on="windows"))[0])[9]
+        self.assertIn("winget install --exact --id restic.restic", windows)
+        self.assertIn("a Windows PC with internet", windows)
+        self.assertIn("--target $HOME\\Restore", windows)
+        self.assertNotIn("brew", windows)
+
+    def test_recovery_computer_follows_the_adults_devices(self):
+        intake, _ = example(succession__recover_on="")
+        self.assertEqual(record.recovery_computer(intake), "mac")
+        for p in intake["people"]:
+            p["devices"] = ["iphone", "windows"]
+        self.assertEqual(record.recovery_computer(intake), "windows")
+        intake["people"][0]["devices"].append("mac")
+        self.assertEqual(record.recovery_computer(intake), "mac")
+        with self.assertRaises(ValueError):
+            record.recovery_computer(example(succession__recover_on="linux")[0])
 
     def test_every_field_is_shown(self):
         intake, env = example()
@@ -120,6 +145,8 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(record.compare(before, same), [])
         _, after = render(*example(network__domain_renews="2028-11-30"))
         self.assertEqual(record.compare(before, after), ["Page 4: Emergency sheet", "Page 6: Accounts and renewals"])
+        _, windows = render(*example(succession__recover_on="windows"))
+        self.assertEqual(record.compare(before, windows), ["Page 9: Getting the photos back"])
         old = dict(before, template=before["template"] - 1)
         self.assertIn("reprint all", record.compare(old, after)[0])
 

@@ -41,6 +41,9 @@ waiting_days = 7                    # its waiting period
 photos_shared = true                # each adult's Immich library shared with the other
 google_inactive_manager = false
 apple_legacy_contact = true
+# The computer the record's page 9 gives recovery steps for: mac or windows. Unset: windows when an adult has a
+# Windows PC and none has a Mac (their devices below), otherwise mac.
+recover_on = "mac"
 # Who may instruct us if neither account holder can be reached, in order (the record's page 10). Make the
 # same people "may instruct" in the fleet record: fleet add-contact ... --may-instruct --proof "...".
 [[succession.instruct]]
@@ -104,7 +107,8 @@ DESEC_TOKEN = "vault:obento rivera deSEC token"
 #   login      the email they sign in to Immich and Bitwarden with
 #   role       adult or child: adults get every app and server alerts, children Tailscale, photos and films
 #   apps       optional: exactly which apps (tailscale immich opencloud bitwarden jellyfin mail ntfy)
-#   devices    iphone, ipad, mac (others are listed as "set up with your installer")
+#   devices    iphone, ipad, mac, windows (on their device page, anything but iphone, ipad and mac is listed
+#              as "set up with your installer"; windows also picks the record's recovery steps)
 #   google, apple, photos_gb   for the migration plan; tailscale, archive_name   only if they differ
 name = "Alex Rivera"
 username = "alex"

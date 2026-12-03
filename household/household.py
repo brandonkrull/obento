@@ -683,6 +683,10 @@ def cmd_record(args):
         intake = read_intake(args.intake)
         env = read_env(args.env)
     people(intake)
+    try:
+        record.recovery_computer(intake)
+    except ValueError as e:
+        raise Refusal(str(e)) from None
     addr, mods = addresses(intake, env)
     page_html, stamp = record.render(intake, env, addr, mods, PROMISES, record.today(),
                                      with_secrets=args.with_backup_key)
