@@ -257,7 +257,7 @@ drive that hasn't been tested.
 | Burn-in | [4](docs/RUNBOOK.md#4-drives-arrive--burn-in-3-days) | `burnin.sh` writes and reads every sector of each new drive and compares SMART before and after (~3 days for 18 TB) |
 | Pool | [5](docs/RUNBOOK.md#5-create-the-pool) | `create-pool.sh` builds the ZFS mirror `tank` from two drives that passed burn-in |
 | Move data | [6](docs/RUNBOOK.md#6-move-immich-vaultwarden-opencloud-and-media-onto-the-pool) | Copy photos, passwords, files and media to `/tank`, check the copy, point `.env` at the new paths |
-| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | Google Photos into Immich, checked independently by `verify-takeout.py`; Google Drive into OpenCloud with rclone |
+| Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | Each person's Google Photos (Takeout) or iCloud photos into their own Immich account with `obento migrate photos`, which retries, uploads Takeout's extensionless Live Photo clips and checks the result independently; Google Drive into OpenCloud with rclone |
 | Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check. Only then cancel the Google subscription |
 
 ## Setting up devices
@@ -284,6 +284,7 @@ obento upgrade [app...]   # download newer app versions, restart what changed
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
+obento migrate photos --person <name> --from takeout|icloud ...  # one person's photos into Immich (RUNBOOK 7)
 obento apps               # list app names;  obento help for everything
 ```
 
@@ -338,7 +339,10 @@ scripts/
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
   print-scrutiny-devices.sh  device lines for Scrutiny once the hard drives are in
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
-  verify-takeout.py        independent Google Takeout vs Immich diff → missing.txt
+  migrate-photos.sh        'obento migrate photos': one person's Takeout, iCloud or folder into Immich, resumable
+  live-clips.py            stage extensionless Live Photo clips as .MOV; link them to their stills
+  verify-takeout.py        independent Takeout (or folder) vs Immich diff → missing.txt
+  takeout_media.py         shared by those two: what counts as a photo, reading zips, the Immich API
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
   health-report.sh         weekly SMART + per-drive latency report

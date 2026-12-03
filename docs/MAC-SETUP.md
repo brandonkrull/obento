@@ -117,9 +117,14 @@ shows the same archive.
 
 ### Google Photos import
 
-`immich-go` uploads a Google Takeout export into Immich. RUNBOOK step 7 runs it on the server; to run it from
-the Mac instead, use the same command with `--server=` set to Immich's address above (it needs an Immich
-API key from **Account Settings → API Keys**).
+`immich-go` uploads a Google Takeout export into Immich. RUNBOOK step 7 runs it on the server (`obento migrate
+photos`, which also checks nothing was missed). To run it from the Mac instead, get an Immich API key from
+**Account Settings → API Keys**, then:
+
+```bash
+read -rs IMMICH_GO_UPLOAD_API_KEY && export IMMICH_GO_UPLOAD_API_KEY   # paste the key; it isn't shown
+immich-go upload from-google-photos --server=https://photos.home.example.com takeout-*.zip
+```
 
 ## When something doesn't load
 
