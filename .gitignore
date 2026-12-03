@@ -18,3 +18,5 @@ migration-report-*.html
 migration-report-*-items.txt
 /sharing-*.csv
 /sharing-*.md
+# The operator side, its own (private) repository while it grows here (fleet/AGENTS.md)
+/fleet/
