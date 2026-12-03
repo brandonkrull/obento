@@ -18,6 +18,8 @@ Commands assume you're in the repo (`~/obento`) unless they say `/opt/obento`.
 ## 1. Install Ubuntu Server 24.04 LTS
 
 - Use the latest 24.04 point release (24.04.5 or newer).
+- Installing several servers? [Unattended install](#unattended-install) below does this step without the
+  keyboard: the Ubuntu stick plus a second stick that answers the installer.
 - Make the USB stick from a Mac (≥ 4 GB; **everything on it is erased**):
 
   ```bash
@@ -91,6 +93,7 @@ network:
   ethernets:
     eno1:
       dhcp4: true
+      dhcp-identifier: mac    # ask by MAC, so the router's address reservation matches (lesson)
 EOF
 sudo chmod 600 /etc/netplan/01-ethernet.yaml
 sudo mv /etc/netplan/02-wifi.yaml /root/      # Wi-Fi off; the file stays in /root in case you need it back
@@ -111,6 +114,61 @@ ip -br addr                                   # on the server: note the address
 ssh-copy-id -i ~/.ssh/id_ed25519.pub <you>@<server-ip>   # on the Mac; asks for the server password once
 ssh <you>@<server-ip>                         # should log in without the password
 ```
+
+Without `dhcp-identifier: mac`, networkd identifies itself to the router with a generated ID instead of the
+port's MAC, so a reservation made by MAC doesn't apply and the server can come back on a different address.
+
+### Unattended install
+
+For the bench: one stock Ubuntu stick (made as above) plus a second stick named `CIDATA` with the answers.
+The installer finds the second stick by its name. It does step 1 and the kernel part of the next section:
+LVM on the NVMe SSD with the root volume using all of it, your hostname, an admin account that signs in over
+SSH with your key only (its password is for `sudo`), Ethernet with `dhcp-identifier: mac`, the HWE kernel with
+the kernel packages held, and your fork cloned to `~/obento` on the first boot. It never touches the hard
+drives: they can stay connected, but unplugging them is still the safest.
+
+1. **Find the SSD's exact name**, on the server. Boot the Ubuntu stick, and at the first installer screen press
+   **Ctrl-Alt-F2** for a shell:
+
+   ```bash
+   ls -l /dev/disk/by-id/ | grep nvme           # nvme-<model>_<serial> -> ../../nvme0n1
+   ```
+
+   Take the `nvme-<model>_<serial>` name that points at the whole disk (not `-part1`, not the one ending in
+   `_1`, not `nvme-eui.`), and check the serial against the SSD's label. Power off.
+2. **Write the answers**, on your Mac, from your fork (it puts the fork on the stick too):
+
+   ```bash
+   brew install openssl@3        # once: macOS's openssl can't make the password hash
+   scripts/make-autoinstall.sh --disk /dev/disk/by-id/nvme-<model>_<serial> --hostname <name> \
+     --user <you> --ssh-key ~/.ssh/id_ed25519.pub
+   ```
+
+   It asks for the admin password and writes `autoinstall-<name>/`. It refuses anything that isn't a
+   `/dev/disk/by-id/nvme-...` name. `--help` lists the rest (`--timezone`, `--nic`, `--repo-url`,
+   `--no-bundle`).
+3. **Make the second stick** (any size; everything on it is erased):
+
+   ```bash
+   diskutil list external physical              # find the stick, e.g. /dev/disk6; not the Ubuntu one
+   diskutil eraseDisk FAT32 CIDATA MBRFormat /dev/diskN
+   cp autoinstall-<name>/* /Volumes/CIDATA/ && diskutil eject /Volumes/CIDATA
+   ```
+
+4. **Install.** Both sticks in, boot the Ubuntu stick (F8, the **UEFI** entry). The installer asks
+   "Continue with autoinstall?": that's the last check before it erases the SSD; type `yes`. First it checks
+   the disk is there, is a whole NVMe SSD and holds no ZFS pool, and stops otherwise. When it's done it powers
+   off. Take both sticks out, plug in Ethernet, power on.
+5. **Check**, from your Mac: `ssh <you>@<server-ip>` (find the address in the router), then `uname -r` (the
+   newer kernel), `apt-mark showhold` (the kernel packages) and `ls ~/obento`. If `~/obento` is missing,
+   `journalctl -t obento` says why; clone it by hand (step 2). Continue with step 2 from "Then, either way".
+6. **Erase the CIDATA stick** afterwards (`diskutil eraseDisk FAT32 BLANK MBRFormat /dev/diskN`): it holds the
+   admin password's hash.
+
+The installer's own kernel may not see this board's Ethernet port. The install is meant to work without a
+network (everything it needs is on the Ubuntu stick); if the newer kernel isn't installed (`uname -r` says
+6.8 and there's no `eno1`), install it from Wi-Fi as in "After the first boot". **This hasn't been tried on
+real hardware or a VM yet**: the files are checked against the installer's schema only. Watch the first one.
 
 ## 2. Bootstrap
 
@@ -152,6 +210,23 @@ sudo tailscale up --ssh
 sudo ./install.sh                          # again, now that Tailscale is up: sets up HTTPS for the apps
 sudo systemctl status smartmontools        # you should get a "test" ntfy alert per drive
 ```
+
+**In one pass, with an auth key** (handy on the bench, where nobody wants to sign in to Tailscale in a
+browser): in the Tailscale admin console, **Settings → Keys → Generate auth key**, one-off (not reusable),
+optionally with a tag such as `tag:obento` (the tag must be in the tailnet policy's `tagOwners`; a tagged
+server's key never expires, and Tailscale SSH to it needs a policy rule for that tag). Put it in `.env` as
+`TAILSCALE_AUTHKEY` (and the tag as `TAILSCALE_TAGS`), or keep it out of `.env` in a root-only file:
+
+```bash
+sudo install -d -m 700 /etc/obento
+sudo sh -c 'umask 077; cat > /etc/obento/tailscale-authkey'   # paste the key, Enter, Ctrl-D
+```
+
+Then one `sudo ./install.sh` joins the tailnet (`tailscale up --ssh`) and sets up HTTPS in the same run.
+Once the server is on the tailnet, `install.sh` blanks `TAILSCALE_AUTHKEY` in both copies of `.env` and
+deletes the file, so the key doesn't stay on the server. If the key didn't work (expired, already used), it
+says so and leaves it; make a new one or run `sudo tailscale up --ssh` by hand. HTTPS Certificates must still
+be on for the tailnet (step 3).
 
 Install the **ntfy** app on your phone and subscribe to your `NTFY_TOPIC`.
 
@@ -736,6 +811,7 @@ first and back to the server's address afterwards.
      ethernets:
        eno1:
          dhcp4: true
+         dhcp-identifier: mac    # so the reservation by MAC (next step) applies
    EOF
    sudo chmod 600 /etc/netplan/01-ethernet.yaml
    sudo netplan apply
@@ -771,3 +847,55 @@ If something breaks (NVMe, ZFS, network): reboot, choose **Advanced options for 
 previous kernel. Ubuntu keeps it installed. Don't pick the original 6.8 kernel on an Ethernet-only server: it
 can't see the Ethernet port, so the server has no network until you bring Wi-Fi back at its keyboard
 (`sudo mv /root/02-wifi.yaml /etc/netplan/ && sudo netplan apply`).
+
+## Updating several servers (canary first)
+
+With more than one server, update one first (the canary: `tamago`), live with it for a few days, then bring
+the others to exactly what it runs. Each server is still updated over SSH, one at a time; there's no central
+switch.
+
+**What each server runs.** `obento version` prints the obento commit `install.sh` last installed and every
+running app's exact image (tag, version and digest). Run it when you hand a server over, and paste the output
+into your notes for that household.
+
+**App versions.** The compose files name tags (`latest`, `release`, `4`), so `obento upgrade` gets whatever is
+newest that day. To give every server the same tested versions:
+
+1. On the canary, put `OBENTO_PINS=off` in its `.env` (then `obento update`): it always follows the newest
+   versions and is what the others are pinned to.
+2. Upgrade the canary: `obento update && obento upgrade`. Check it over the next days: every app opens, phones
+   back up photos, Immich's version matches its release notes' requirements, the weekly report and backups
+   arrive.
+3. Freeze what it runs, on your Mac, and commit it:
+
+   ```bash
+   ssh -t tamago 'obento version --freeze > /tmp/versions.env'   # asks for the sudo password
+   scp tamago:/tmp/versions.env compose/versions.env
+   git diff compose/versions.env                                  # only versions moving forward
+   git add compose/versions.env && git commit -m "Pin app versions from tamago" && git push
+   ```
+
+   Every app running on the canary is pinned by digest (`OBENTO_IMAGE_<APP>`); apps it doesn't run (modules it
+   doesn't have) keep their compose tags, and the freeze says which.
+4. On each other server, one at a time: `obento update && obento upgrade`, then `obento status` and
+   `obento version`. `obento upgrade` downloads exactly the pinned images.
+
+Never move a pin backwards, and never pin a server to versions older than it already runs: Immich and other
+apps upgrade their databases on start and can't go back. A server that got ahead (someone ran `obento upgrade`
+before pins existed, or on a newer canary) waits until the canary catches up. Immich's server and
+machine-learning images must come from the same release, which a freeze from one running server guarantees;
+the Immich database image (`OBENTO_IMAGE_DATABASE`) only changes when the compose file's tag does, following
+Immich's release notes. To hold one server back on one app, put that app's `OBENTO_IMAGE_<APP>` line in its
+own `.env`: `.env` wins over `compose/versions.env`. Without `compose/versions.env` in the repo, nothing is
+pinned and every server behaves as before.
+
+**obento itself.** Every server pulls the same branch, so a commit reaches a server when someone runs
+`obento update` there. Run it on the canary first, and on the others after a few quiet days.
+
+**Kernels.** Kernels are held everywhere and upgraded by hand ("Kernel updates" above). Upgrade the canary,
+use it for a week, then the others one at a time, at a time nobody needs them, each with someone able to
+reach it if it doesn't come back. Check after each reboot: `uname -r`, `ip -br addr` (the usual address on
+the Ethernet port), `obento status`, `zpool status`.
+
+**Reboots.** Ubuntu's own updates install themselves every night everywhere; "Reboot needed" alerts say when a
+server wants a restart. Reboot the canary first, then the others, at quiet times, one at a time.

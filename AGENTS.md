@@ -69,11 +69,20 @@ holds placeholders only. The ntfy topic is effectively a password: anyone who kn
   behaviour must stay exactly as before.
 - `obento` runs compose with the file list `install.sh` writes to `/opt/obento/compose/files` (core, each
   module's `compose.yml`, the override); `obento up` without app names removes the apps of modules turned off.
+- Every image is `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}`. Unset, that's the tag as before; `compose/versions.env`
+  (from `obento version --freeze`, committed by the owner) pins digests, and `obento` passes it to compose
+  before `.env`. Don't write or edit pins by guessing versions: a pin older than what a server runs downgrades
+  Immich and other apps that have already migrated their databases. Never change the Immich Postgres tag
+  without Immich's release notes.
+- `TAILSCALE_AUTHKEY` (or `/etc/obento/tailscale-authkey`) is a secret: `scripts/tailscale.sh` hands it to
+  `tailscale up` as a file and blanks it once joined. Never print it, log it or put it in an autoinstall file.
 
 ## Destructive scripts
 
 `scripts/burnin.sh` erases the drive it's given. `scripts/create-pool.sh` builds the ZFS pool. Never run
 them, and never suggest running them without the user confirming the exact `/dev/disk/by-id/...` paths.
+The same goes for a stick made by `scripts/make-autoinstall.sh`: booting it erases the NVMe SSD it names. Keep
+its by-id-only, serial-matched disk choice and the installer's early checks (`config/autoinstall-user-data.yaml`).
 
 ## Addresses and ports
 

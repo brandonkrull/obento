@@ -76,6 +76,10 @@ log "Tailscale"
 if ! command -v tailscale >/dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
+# With a one-time auth key (TAILSCALE_AUTHKEY), join now, so this one run also sets up the HTTPS addresses.
+source "$REPO_DIR/scripts/tailscale.sh"
+tailscale_join
+tailscale_forget_key "$REPO_DIR/.env" /etc/obento/.env
 tailscale status >/dev/null 2>&1 || warn "Run 'sudo tailscale up --ssh' to join your tailnet."
 
 log "SSH hardening (keys only)"
@@ -110,7 +114,21 @@ log "Install repo to /opt/obento (systemd units run scripts from here)"
 install -d /opt/obento
 # Start clean, so files removed or moved in the repo don't linger here (compose/ keeps .env and the override).
 rm -rf /opt/obento/scripts /opt/obento/config /opt/obento/docs /opt/obento/modules
+rm -f /opt/obento/compose/versions.env
 cp -a "$REPO_DIR/scripts" "$REPO_DIR/config" "$REPO_DIR/compose" "$REPO_DIR/docs" "$REPO_DIR/modules" /opt/obento/
+# Pinned app versions (compose/versions.env, when the repo has one) apply unless this server is the canary that
+# follows the newest ones itself (OBENTO_PINS=off; RUNBOOK "Updating several servers").
+if [[ -f /opt/obento/compose/versions.env && "${OBENTO_PINS:-on}" == off ]]; then
+  rm -f /opt/obento/compose/versions.env
+  log "OBENTO_PINS=off: this server follows the newest app versions, not compose/versions.env"
+fi
+# Which obento commit this server runs, for 'obento version'. --no-optional-locks: root mustn't rewrite the
+# owner's git index.
+{
+  git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown
+  [[ -z "$(git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" --no-optional-locks status --porcelain \
+    --untracked-files=no 2>/dev/null)" ]] || echo "with local changes"
+} > /opt/obento/commit
 # Root runs these from systemd, so only root may change them (cp -a keeps the repo owner).
 chown -R root:root /opt/obento
 chmod 755 /opt/obento/scripts/* /opt/obento/modules/*/*.sh /opt/obento/modules/*/*.py 2>/dev/null || true

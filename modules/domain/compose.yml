@@ -6,7 +6,7 @@ services:
   # (RUNBOOK "Your own web addresses").
   traefik:
     container_name: traefik
-    image: traefik:v3
+    image: ${OBENTO_IMAGE_TRAEFIK:-traefik:v3}
     network_mode: host                  # listens on 80/443 of every interface; reaches apps on localhost
     command:
       # Which address goes to which app: written by install.sh from each module's HOSTS (scripts/modules.sh).
@@ -41,7 +41,7 @@ services:
   # ${SSD_DATA}/portal.
   portal:
     container_name: portal
-    image: ghcr.io/gethomepage/homepage:latest
+    image: ${OBENTO_IMAGE_PORTAL:-ghcr.io/gethomepage/homepage:latest}
     network_mode: host                  # checks the apps on their localhost ports
     environment:
       HOSTNAME: 127.0.0.1               # only Traefik reaches it

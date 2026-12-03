@@ -4,5 +4,7 @@ mail-accounts
 missing.txt
 __pycache__/
 .env.bak-*
+# Written by scripts/make-autoinstall.sh; user-data holds the admin's password hash
+autoinstall-*/
 # Agents' notes about one server (see AGENTS.md "Memory"); never published
 MEMORY.md
