@@ -258,7 +258,8 @@ drive that hasn't been tested.
 | Pool | [5](docs/RUNBOOK.md#5-create-the-pool) | `create-pool.sh` builds the ZFS mirror `tank` from two drives that passed burn-in |
 | Move data | [6](docs/RUNBOOK.md#6-move-immich-vaultwarden-opencloud-and-media-onto-the-pool) | Copy photos, passwords, files and media to `/tank`, check the copy, point `.env` at the new paths |
 | Imports | [7–8](docs/RUNBOOK.md#7-import-google-photos-and-verify) | Google Photos into Immich, checked independently by `verify-takeout.py`; Google Drive into OpenCloud with rclone |
-| Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check. Only then cancel the Google subscription |
+| Off-site backup | [9](docs/RUNBOOK.md#9-off-site-backup) | `backup.sh --init`, the first upload, a read-back check |
+| Sign-off | [Before deleting](docs/RUNBOOK.md#before-anything-is-deleted-from-google) | A sharing audit (Drive listed by `obento report sharing`, Photos by [checklist](docs/SHARING-CHECKLIST.md)), then a printed verification report the family signs (`obento report migration`): per person, photos, files and mail found in Google, kept at home, and why anything isn't. Only then cancel the Google subscription |
 
 ## Setting up devices
 
@@ -284,6 +285,7 @@ obento upgrade [app...]   # download newer app versions, restart what changed
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
+obento report migration|sharing ...   # the family's verification report; Drive sharing lists
 obento apps               # list app names;  obento help for everything
 ```
 
@@ -322,6 +324,8 @@ CONTRIBUTING.md, LICENSE   how to contribute; MIT
 install.sh                 bootstrap (idempotent; doesn't touch the hard drives)
 .env.example               every setting and secret; copy to .env
 mail-accounts.example      email accounts for the mail archive; copy to mail-accounts
+migration-report.example.toml  where each person's exports and home copies are, and the family's decisions,
+                           for the verification report; copy to migration-report.toml
 compose/docker-compose.yml the core apps
 modules/                   the optional parts, one folder each (README.md: what a module holds)
   core/                    always on: the core apps' addresses and portal tiles
@@ -338,7 +342,9 @@ scripts/
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
   print-scrutiny-devices.sh  device lines for Scrutiny once the hard drives are in
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
-  verify-takeout.py        independent Google Takeout vs Immich diff → missing.txt
+  verify-takeout.py        independent Google Takeout (zips or folders) vs Immich diff → missing.txt
+  migration-report.py      the family's verification report: photos, files and mail, Google vs home (HTML)
+  sharing-report.py        what a Google Drive shares and what's shared with it, for keep/move/drop
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
   health-report.sh         weekly SMART + per-drive latency report
@@ -353,6 +359,7 @@ docs/
   MAC-SETUP.md             a Mac: Tailscale, ssh, and the apps
   IOS-SETUP.md             iPhone and iPad: Tailscale and the apps, for the whole family
   HANDOVER.md              if the admin is unavailable: shared access, new and lost devices, recovery
+  SHARING-CHECKLIST.md     for the family: what they share in Google Photos, marked keep, move or drop
 ```
 
 ## Safety notes
