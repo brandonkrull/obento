@@ -96,5 +96,9 @@ if (( ${#bad[@]} )); then
   failed "${#bad[@]} of $total files from the off-site backup of $snap_day didn't come back right: ${bad[*]:0:5}."
 fi
 (( matched )) || failed "No file from the off-site backup of $snap_day could be compared: all $changed had changed on the server since."
+# The timer runs on fixed days (the 20th of January, April, July and October), so say which, not "in three months".
+next_run="$(systemctl show -P NextElapseUSecRealtime obento-restore-test.timer 2>/dev/null)"
+next_run="$(date -d "$next_run" '+%B %-d' 2>/dev/null || true)"
+next_text="Next test on ${next_run:-the 20th of January, April, July or October}."
 NOTIFY_EMAIL=always notify low "Restore test passed" \
-  "Brought back $matched files ($kinds_text) from the off-site backup of $snap_day, and each one matched the copy on the server.$note Next test in three months."
+  "Brought back $matched files ($kinds_text) from the off-site backup of $snap_day, and each one matched the copy on the server.$note $next_text"
