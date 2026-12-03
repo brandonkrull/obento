@@ -58,7 +58,7 @@ apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   zfsutils-linux smartmontools sanoid restic \
   curl jq unattended-upgrades ufw lm-sensors e2fsprogs python3 ca-certificates \
-  libnss-resolve neovim rclone
+  libnss-resolve neovim rclone bind9-dnsutils
 # Installing libnss-resolve restarts systemd-resolved; wait for DNS before downloading anything else.
 for _ in {1..30}; do getent hosts download.docker.com >/dev/null && break; sleep 1; done
 
@@ -138,12 +138,12 @@ if [[ -f $ZEDRC ]]; then
   systemctl restart zfs-zed
 fi
 
-log "Timers: backup, capacity check, scrub, drive health report, weekly cleanup"
+log "Timers: backup, capacity check, scrub, drive health report, weekly cleanup, health check"
 for u in "$REPO_DIR"/config/systemd/*; do install -m 644 "$u" /etc/systemd/system/; done
 systemctl daemon-reload
 systemctl enable --now obento-capacity.timer obento-scrub.timer obento-health.timer \
-  obento-maintenance.timer
-# Backup timer is enabled by scripts/backup.sh --init once B2 is configured.
+  obento-maintenance.timer obento-heartbeat.timer
+# The backup, read-back and restore-test timers are enabled by scripts/backup.sh --init once B2 is configured.
 # Stops the apps cleanly at shutdown (live-restore would leave them to be killed). Only ever enabled
 # here, never restarted: stopping it stops every app.
 systemctl enable --now obento-apps-stop.service

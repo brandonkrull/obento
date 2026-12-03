@@ -110,7 +110,9 @@ you already use for other things. It runs as root and:
 - **Copies the repo** to `/opt/obento` and the settings to `/etc/obento/.env` (readable only by root), and
   links the `obento` command into `/usr/local/bin`.
 - **Adds systemd timers and alerts**: drive health (smartd), ZFS events (ZED), scrubs, capacity checks, a
-  weekly report and cleanup, backups once you set them up, and clean app shutdown.
+  weekly report and cleanup, a health check every 15 minutes (an alert when the off-site backup falls behind,
+  and an optional heartbeat to a monitoring service), backups and a quarterly restore test once you set them
+  up, and clean app shutdown.
 - **Publishes the apps on your tailnet** with `tailscale serve`, or through Traefik with the `domain` module.
 
 It never touches the hard drives: wiping and pooling them are separate scripts you run yourself. It's safe to
@@ -279,6 +281,7 @@ obento up [app...]        # start apps, or apply changes
 obento stop [app...]      # stop apps;  obento down stops and removes all of them (data is kept)
 obento restart [app...]
 obento status
+obento check              # is everything OK? apps, drives, backup, alerts, network (sudo for every check)
 obento logs -f [app...]
 obento upgrade [app...]   # download newer app versions, restart what changed
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
@@ -332,12 +335,15 @@ modules/                   the optional parts, one folder each (README.md: what 
   pi/                      the pi coding agent and Node.js
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
 scripts/
-  obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|modules|setup|...
+  obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|modules|setup|...
+  check.sh                 obento check: read-only health checks, one pass/fail line each
   modules.sh               which modules are on, their addresses, routes, portal tiles and compose files
   burnin.sh                SMART + badblocks burn-in for new/recertified drives (DESTRUCTIVE)
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
   print-scrutiny-devices.sh  device lines for Scrutiny once the hard drives are in
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
+  restore-test.sh          quarterly: restore a sample from B2, compare with the server, report to the family
+  heartbeat.sh             every 15 min: the checks, a backup-age alert, the HEARTBEAT_URL ping
   verify-takeout.py        independent Google Takeout vs Immich diff → missing.txt
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
@@ -345,7 +351,7 @@ scripts/
   maintenance.sh           weekly Docker cleanup + "reboot needed" alert
   notify / lib.sh          ntfy alerts and shared helpers used by everything
 config/
-  systemd/                 timers: backup, verify, capacity, scrub, health, maintenance; clean app shutdown
+  systemd/                 timers: backup, verify, restore test, capacity, scrub, health, heartbeat, maintenance; clean app shutdown
   smartd.conf  sanoid.conf  52obento-unattended  docker-daemon.json  sshd-hardening.conf
 docs/
   RUNBOOK.md               step by step: install → apps → burn-in → pool → migrate → imports → backup → ops

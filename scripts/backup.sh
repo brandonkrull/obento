@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Daily off-site backup to Backblaze B2 with restic (13:30, while nobody sleeps next to the drives).
-#   sudo scripts/backup.sh --init     # first time: create the repo + enable the daily timer
+#   sudo scripts/backup.sh --init     # first time: create the repo + enable the daily, monthly and quarterly timers
 #   sudo scripts/backup.sh            # run a backup now
 #   sudo scripts/backup.sh --verify   # deep check: read 5% of the repo's data back from B2
 #
@@ -24,8 +24,8 @@ trap 'notify urgent "Backup FAILED" "restic backup failed at line $LINENO — jo
 case "${1:-}" in
   --init)
     restic snapshots >/dev/null 2>&1 || restic init
-    systemctl enable --now obento-backup.timer obento-verify.timer
-    log "Repository ready and daily timer enabled."
+    systemctl enable --now obento-backup.timer obento-verify.timer obento-restore-test.timer
+    log "Repository ready; daily backup, monthly read-back check and quarterly restore test enabled."
     warn "Store RESTIC_PASSWORD in Vaultwarden AND on paper. Without it the backup is unreadable."
     exit 0 ;;
   --verify)
@@ -54,6 +54,10 @@ restic backup --one-file-system=false --exclude-caches --exclude fts-flatcurve -
 restic forget --tag nightly --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune
 # Light integrity check every day; deep read-back check monthly via --verify.
 restic check
+
+# When the last backup succeeded, for 'obento check' and the heartbeat's backup-age alert.
+install -d -m 755 "$OBENTO_STATE"
+date +%s > "$OBENTO_STATE/last-backup"
 
 summary="$(restic snapshots --latest 1 --compact | tail -3 | head -1)"
 notify low "Backup OK" "$summary"

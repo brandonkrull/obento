@@ -18,6 +18,7 @@ Commands:
   stop [app...]         stop apps without removing them
   restart [app...]      restart apps
   status                list apps and whether they're running
+  check [--send-test-alert]  check apps, drives, backup, alerts and network; sudo for every check
   logs [-f] [app...]    show recent logs; -f keeps following
   update                get the latest setup: git pull in your repo, then sudo ./install.sh
   upgrade [app...]      download newer app versions (images), then restart what changed
@@ -75,6 +76,7 @@ case "$cmd" in
                     compose down ;;
   stop|restart)     compose "$cmd" "$@" ;;
   status|ps)        compose ps --all ;;
+  check)            exec "$(dirname "$(readlink -f "$0")")/check.sh" "$@" ;;
   logs)             follow=(); [[ "${1:-}" == -f ]] && { follow=(--follow); shift; }
                     compose logs --tail 100 "${follow[@]}" "$@" ;;
   update)           update_setup ;;

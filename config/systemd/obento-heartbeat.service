@@ -1,0 +1,11 @@
+[Unit]
+Description=Health check: backup-age alert, and the heartbeat ping when HEARTBEAT_URL is set
+After=network-online.target zfs.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/obento/scripts/heartbeat.sh
+TimeoutStartSec=10min
+Nice=10
+IOSchedulingClass=idle

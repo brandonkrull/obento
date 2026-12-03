@@ -1,0 +1,10 @@
+[Unit]
+Description=Quarterly restore test: compare a sample of the off-site backup with the server's files
+After=network-online.target zfs.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/obento/scripts/restore-test.sh
+Nice=10
+IOSchedulingClass=idle
