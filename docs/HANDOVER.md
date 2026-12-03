@@ -119,7 +119,7 @@ ones for a year (photos, files, mail, passwords), so the helper can get it back 
 
 ### A. Copy photos (or anything) out of the backup onto a Mac
 
-No server needed, just the emergency sheet. The whole photo library is about 500 GB, so check there's space.
+No server needed, just the emergency sheet. The whole backup is about 350 GB (2026), most of it photos, so check there's space.
 
 1. Install Homebrew (instructions at https://brew.sh), then in Terminal: `brew install restic`.
 2. Type `bash` and press Return, then paste these lines. They ask for the four backup values from the sheet; the
@@ -207,7 +207,7 @@ For the helper. New computer and drives ([README: What you need](../README.md#wh
    `restic restore latest --target / --include /etc/obento --include /home`.
 3. Create the pool with `create-pool.sh` from the restored repo (RUNBOOK step 5). It creates the same
    datasets as before.
-4. Restore everything else: `restic restore latest --target /`. About 500 GB: a day or more at home download
+4. Restore everything else: `restic restore latest --target /`. About 350 GB (2026): most of a day at home download
    speeds.
 5. Continue with C.4 to C.7.
 
