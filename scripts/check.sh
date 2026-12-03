@@ -436,6 +436,33 @@ run_checks() {
   CHECK_SUMMARY="$PASSES ok, $WARNS warnings, $FAILS failed, $SKIPS skipped"
 }
 
+# inventory_json: the hardware and system as the fleet record needs them (board, CPU, memory, drives with
+# serials, UPS, OS, modules). No root needed. Hardware facts only, never what's stored on it.
+inventory_json() {
+  local dmi=/sys/class/dmi/id drives ups="null" name
+  drives="$(lsblk -J -b -d -o MODEL,SERIAL,SIZE,TRAN,ROTA,TYPE 2>/dev/null \
+    | jq -c '[.blockdevices[]? | select(.type == "disk" and (.tran // "") != "usb")
+               | {model: ((.model // "") | gsub("\\s+$"; "")), serial: ((.serial // "") | gsub("\\s+$"; "")),
+                  bytes: (.size | tonumber? // null), bus: .tran, rotational: .rota}]' 2>/dev/null)"
+  if command -v upsc >/dev/null && name="$(upsc -l 2>/dev/null | head -1)" && [[ -n "$name" ]]; then
+    ups="$(upsc "$name" 2>/dev/null | jq -R -s -c 'split("\n") | map(select(test(": ")) | capture("^(?<key>[^:]+): (?<value>.*)$"))
+      | from_entries | {model: (.["device.model"] // .["ups.model"] // ""), serial: ((.["device.serial"] // "") | gsub("\\s+$"; "")),
+                         battery_made: ((.["battery.mfr.date"] // "") | gsub("/"; "-"))}' 2>/dev/null || echo null)"
+  fi
+  jq -n -c --arg vendor "$(cat $dmi/board_vendor 2>/dev/null)" --arg board "$(cat $dmi/board_name 2>/dev/null)" \
+    --arg bios "$(cat $dmi/bios_version 2>/dev/null)" \
+    --arg cpu "$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo 2>/dev/null | head -1)" \
+    --arg mem "$(awk '/^MemTotal:/ {print $2 * 1024}' /proc/meminfo 2>/dev/null)" \
+    --arg os "$(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-}")" --arg kernel "$(uname -r)" \
+    --arg modules "$(paste -sd, "$REPO_DIR/modules.on" 2>/dev/null)" \
+    --argjson drives "${drives:-[]}" --argjson ups "${ups:-null}" '{
+      board: {vendor: $vendor, model: $board, bios: $bios}, cpu: $cpu,
+      memory_bytes: (if $mem == "" then null else ($mem | tonumber) end),
+      os: $os, kernel: $kernel, modules: ($modules | split(",") | map(select(. != ""))),
+      drives: $drives, ups: $ups
+    }'
+}
+
 # check_json: the results as one JSON object, for the heartbeat's check-in (and 'obento check --json'). Says how
 # the server is, never what's on it: no file, account or person names.
 check_json() {
@@ -447,12 +474,14 @@ check_json() {
       '{name: $n, status: $s, detail: $d}'
   done | jq -s -c --arg host "$(hostname)" --arg commit "$(head -1 /opt/obento/commit 2>/dev/null || echo unknown)" \
     --argjson ok "$PASSES" --argjson warn "$WARNS" --argjson fail "$FAILS" --argjson skip "$SKIPS" \
-    --arg backup "${BACKUP_LAST:-}" --argjson reboot "$reboot" --arg uptime "${uptime:-}" '{
+    --arg backup "${BACKUP_LAST:-}" --argjson reboot "$reboot" --arg uptime "${uptime:-}" \
+    --argjson inventory "$(inventory_json || echo null)" '{
       v: 1, host: $host, obento_commit: $commit,
       counts: {ok: $ok, warn: $warn, fail: $fail, skip: $skip},
       last_backup: (if $backup == "" then null else ($backup | tonumber) end),
       reboot_needed: $reboot,
       uptime_s: (if $uptime == "" then null else ($uptime | tonumber) end),
+      inventory: $inventory,
       checks: .
     }'
 }

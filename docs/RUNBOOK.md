@@ -1303,7 +1303,8 @@ off-site backup set up gets no such alert.
 alerts at all. With a ping URL in `HEARTBEAT_URL`, the timer pings it every 15 minutes when no check failed,
 and pings `<HEARTBEAT_URL>/fail` when one did; the service alerts you when the pings stop or fail, and shows all
 your servers on one status page. Each ping carries every check's one-line result as JSON (`sudo obento check
---json` shows exactly what): how the server is, never what's on it, so no file, account or person names.
+--json` shows exactly what), and the hardware it runs on (board, CPU, memory, drives with their serial numbers,
+UPS, OS) for the operator's records: how the server is, never what's on it, so no file, account or person names.
 Without `HEARTBEAT_URL` nothing is sent anywhere. The obento fleet receiver accepts the same pings, so a
 server moves from healthchecks.io to it by changing only this URL.
 
