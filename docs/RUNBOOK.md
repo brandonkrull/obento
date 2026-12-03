@@ -859,9 +859,9 @@ Update the emergency sheet.
 the family's recovery key, copy the bucket as it was before the attack and read that copy with restic:
 
 ```bash
-read -r  -p 'Recovery keyID: ' RCLONE_B2_ACCOUNT
+{ read -r  -p 'Recovery keyID: ' RCLONE_B2_ACCOUNT
 read -rs -p 'Recovery applicationKey: ' RCLONE_B2_KEY; echo
-export RCLONE_B2_ACCOUNT RCLONE_B2_KEY
+export RCLONE_B2_ACCOUNT RCLONE_B2_KEY; }   # braces: bash reads all three lines before asking
 rclone copy --b2-version-at "2026-12-01 00:00:00" :b2:<bucket>/nas ./backup-copy   # a time before the attack
 restic -r ./backup-copy snapshots
 ```

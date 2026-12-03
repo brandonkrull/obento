@@ -124,21 +124,22 @@ What is kept where:
 ones for a year (photos, files, mail, passwords), so the helper can get it back without the off-site backup
 (`ls /tank/<dataset>/.zfs/snapshot/`).
 
-### A. Copy photos (or anything) out of the backup onto a Mac
+### A. Copy photos (or anything) out of the backup onto a Mac or a Windows PC
 
 No server needed, just the emergency sheet. The whole backup is about 350 GB (2026), most of it photos, so check there's space.
 
 1. Install Homebrew (instructions at https://brew.sh), then in Terminal: `brew install restic`.
 2. Type `bash` and press Return, then paste these lines. They ask for the four backup values from the sheet; the
-   two secret ones don't show as you type:
+   two secret ones don't show as you type. The braces make bash read every line before asking: without them, a
+   pasted line would be taken as the answer to the question before it.
 
    ```bash
-   read -r  -p 'Repository (starts with s3:): ' RESTIC_REPOSITORY
+   { read -r  -p 'Repository (starts with s3:): ' RESTIC_REPOSITORY
    read -r  -p 'Key ID: ' AWS_ACCESS_KEY_ID
    read -rs -p 'Application key: ' AWS_SECRET_ACCESS_KEY; echo
    read -rs -p 'Backup password: ' RESTIC_PASSWORD; echo
    export RESTIC_REPOSITORY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD
-   restic snapshots          # the daily backups, newest last: if this lists them, the sheet is right
+   restic snapshots; }       # the daily backups, newest last: if this lists them, the sheet is right
    ```
 
 3. Copy out what you need into a folder called `Restore` in your home folder:
@@ -147,6 +148,19 @@ No server needed, just the emergency sheet. The whole backup is about 350 GB (20
    restic restore latest --target ~/Restore --include /tank/photos/library --include /tank/photos/upload  # photos
    restic restore latest --target ~/Restore --include /tank/mail                                       # mail
    ```
+
+On a Windows PC, in PowerShell: `winget install --exact --id restic.restic`, close PowerShell and open it again,
+then paste the block below (restic asks for the backup password itself, at every step) and restore with
+`--target $HOME\Restore` instead of `~/Restore`. The household record's page 9 prints these steps for the
+family's own computer (`recover_on` in the intake).
+
+```powershell
+& {
+$env:RESTIC_REPOSITORY = Read-Host 'Repository'
+$env:AWS_ACCESS_KEY_ID = Read-Host 'Key ID'
+$env:AWS_SECRET_ACCESS_KEY = Read-Host 'Application key'
+restic snapshots }
+```
 
    For the practice run in part 1, copy out a few photos instead:
    `restic ls --recursive latest /tank/photos | grep -i -m 5 '\.jpg$'`, then `restic restore latest --target ~/Restore
