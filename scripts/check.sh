@@ -379,7 +379,7 @@ check_rewrite() {
   need_settings "AdGuard rewrite" || return
   command -v dig >/dev/null || { result skip "AdGuard rewrite" "dig isn't installed"; return; }
   local fqdn ip worst=ok details=() names=("$APPS_DOMAIN") sub msg
-  sub="$(hosts_table | awk '$1 != "@" {print $1; exit}')"
+  sub="$(hosts_table | awk '$1 != "@" && !found++ {print $1}')"
   [[ -n "$sub" ]] && names+=("$sub.$APPS_DOMAIN")
   for fqdn in "${names[@]}"; do
     ip="$(dig +short +time=3 +tries=1 @127.0.0.1 "$fqdn" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1)"
