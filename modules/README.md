@@ -12,6 +12,8 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `downloads` | Automatic TV and film downloads: Seerr, Sonarr, Radarr, Prowlarr, SABnzbd (Usenet), and subtitles with Bazarr | `domain` |
 | `pi` | The pi coding agent on the server, with Node.js 22, using your own model server | `PI_URL`, `PI_MODEL` |
 | `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), kept current every 30 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>` | `domain`, `~/obento/mail-accounts` |
+| `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
+| `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`, `ups` and `pi`, plus `domain` and
@@ -21,7 +23,7 @@ Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`,
 afterwards (`sudo obento setup downloads`; see the RUNBOOK). **Off**: remove it, then `obento update && obento
 up`: its apps are removed and its addresses and portal tiles go away. Its data stays where it was (for example
 `/srv/sonarr`), so turning it back on picks up where it left off. What a module installed on the system itself
-(NUT for `ups`, Node.js and pi for `pi`, the tools for `shell`, the sync timer for `mail`, which then does nothing) stays until you remove it yourself; the line `shell`
+(NUT for `ups`, Node.js and pi for `pi`, the tools for `shell`, the sync timer for `mail`, which then does nothing) stays until you remove it yourself, except what a module opened to others: turning `share` off takes its page off the internet, and turning `support` off locks the support account (its recordings stay); the line `shell`
 adds to each `~/.bashrc` does nothing while the module is off.
 
 ## Addresses
@@ -43,6 +45,7 @@ Everything is optional except `module.conf`.
 | `install.sh` | Server setup for the module (folders, config files, system services), sourced by `install.sh` with its helpers (`install_conf`, `restart_if_stale`, `log`, `warn`, `host_name`, `module_on`); `MODULE_DIR` is the installed copy of the folder | `install.sh` |
 | `portal.yaml` | Portal tiles, as Homepage groups. Groups with the same name are merged, in module order (core first). In links, `@<name>@` becomes the address name | `domain` |
 | `setup.sh` | Connects the module's apps once they run (`sudo obento setup <module>`); safe to re-run | `obento setup` |
+| `off.sh` | Undoes what the module opened to others while the module is off (sourced by `install.sh` like `install.sh`, on every run, so it must change nothing on a server that never had the module) | `install.sh` |
 
 To add a module: make the folder, pick free ports (`ss -ltn` on the server; see AGENTS.md), add the module to
 the table above and to `.env.example`, and check it with and without the module on (AGENTS.md "Verify before

@@ -1,0 +1,10 @@
+[Unit]
+Description=Lock the support account when the time the family set runs out (every minute)
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

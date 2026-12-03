@@ -3,7 +3,8 @@
 Everything a family home server needs, packed into one box. obento turns a fresh **Ubuntu Server 24.04 LTS**
 install into a home server for photos, passwords, files, media and network-wide ad blocking, with drive-health
 alerts, snapshots and off-site backup. Nothing is published to the internet: everyone reaches the apps through
-**Tailscale**, a private network (a "tailnet") that joins your own devices wherever they are.
+**Tailscale**, a private network (a "tailnet") that joins your own devices wherever they are. The one optional
+exception is the `share` module, which publishes a page for Immich share links and nothing else.
 
 It's a set of Bash scripts, Docker Compose files and configuration, not a product: you run one install script
 on a machine you own, then manage the apps with the `obento` command. Expect to be comfortable with SSH and a
@@ -40,6 +41,8 @@ tailnet's name from the Tailscale admin console, and `home.example.com` stands f
 | `downloads` | A request page for shows and films, which are then downloaded from Usenet into Jellyfin's library with subtitles (Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr); needs `domain` | `https://requests.<domain>` and friends |
 | `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), copied every 30 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
 | `pi` | The [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent on the server (and Node.js 22), using a model server of your own | |
+| `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them ([Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) through Tailscale Funnel); off unless you turn it on | `https://tamago.<tailnet>.ts.net:10000/share/...` |
+| `support` | A support account for whoever looks after the server: locked until the family runs `sudo obento support on [hours]`, every session recorded and viewable with `sudo obento support log` | |
 | `shell` | A nicer terminal on the server: the [Starship](https://starship.rs) prompt with the server's name in red, fuzzy history search (Ctrl-R), `z` to jump to folders, `ls` and `cat` with colours | |
 
 Without `domain`, the HTTPS addresses come from `tailscale serve` and work only inside your tailnet; AdGuard and
@@ -84,7 +87,7 @@ case, 2× WD Ultrastar HC550 18 TB (recertified), APC BE600M1 UPS.
 |---|---|---|
 | Required | A [Tailscale](https://tailscale.com) account (the free plan is enough), with **HTTPS Certificates** turned on (admin console, DNS page) | Private access from every device, and HTTPS for the apps |
 | Required | An ntfy topic: a long random name on ntfy.sh, or your own ntfy server | Where every alert goes; subscribe to it in the ntfy phone app |
-| Recommended | A [Backblaze B2](https://www.backblaze.com/cloud-storage) bucket and an application key for it | Off-site backup |
+| Recommended | A [Backblaze B2](https://www.backblaze.com/cloud-storage) bucket and an application key for it (`scripts/b2-setup.sh` makes one that can't delete backups) | Off-site backup |
 | Optional | A free ntfy.sh account and access token | Emailing high and urgent alerts |
 | `domain` module | A domain you own and a free [deSEC](https://desec.io) account | Addresses like `photos.home.example.com` |
 | `downloads` module | A Usenet provider and an indexer (both paid) | Where shows and films come from |
@@ -174,6 +177,8 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `mail` | `domain`, an app password per Gmail account (or IMAP password) | [RUNBOOK "Mail archive"](docs/RUNBOOK.md#mail-archive-optional-after-step-6) |
 | `pi` | An OpenAI-compatible model server | Set `PI_URL` and `PI_MODEL` in `.env`; `sudo ./install.sh` writes `~/.pi/agent` for you once |
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
+| `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
+| `support` | | [RUNBOOK "Support access"](docs/RUNBOOK.md#support-access-optional), with a tailnet policy template |
 
 ### domain: your own web addresses and a portal
 
@@ -284,6 +289,7 @@ obento upgrade [app...]   # download newer app versions, restart what changed
 obento signups on|off     # let new Vaultwarden accounts be created, briefly
 obento modules            # which modules are on
 obento setup <module>     # connect a module's apps to each other (downloads)
+sudo obento support on 4  # let the support account in for 4 hours (module support); off, status, log
 obento apps               # list app names;  obento help for everything
 ```
 
@@ -331,6 +337,8 @@ modules/                   the optional parts, one folder each (README.md: what 
   downloads/               Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr; setup.sh connects them
   pi/                      the pi coding agent and Node.js
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
+  share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
+  support/                 the support account: support.sh (obento support), session recording, tailnet policy template
 scripts/
   obento                   manage the apps: obento up|down|stop|restart|status|logs|update|upgrade|modules|setup|...
   modules.sh               which modules are on, their addresses, routes, portal tiles and compose files
@@ -338,6 +346,7 @@ scripts/
   create-pool.sh           ZFS mirror + datasets (refuses drives without a burn-in PASS)
   print-scrutiny-devices.sh  device lines for Scrutiny once the hard drives are in
   backup.sh                restic → Backblaze B2 (+ Immich DB dump); --init, --verify
+  b2-setup.sh              on your computer: a B2 bucket and a server key that can't delete backups
   verify-takeout.py        independent Google Takeout vs Immich diff → missing.txt
   scrub.sh                 monthly scrub with report
   check-capacity.sh        pool fill (POOL_WARN_PCT) and pool-health alerts
@@ -365,7 +374,7 @@ Read each script before you run it. In particular:
   it refuses drives without a burn-in PASS and won't touch an existing pool, but it can't know which drives you
   meant.
 - **Don't forward ports on your router** to this server. The apps are meant for your tailnet and home network
-  only.
+  only. To let people outside open shared photos, use the `share` module, which publishes only that page.
 - **Store `RESTIC_PASSWORD` somewhere other than the server** (the runbook suggests Vaultwarden and paper).
   Without it the off-site backup can't be read.
 - **Keep a copy of your photos elsewhere until the off-site backup has run and been checked** (step 9). A home

@@ -25,6 +25,7 @@ Commands:
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
   setup <module>        set up a module's apps once they run (downloads, mail; RUNBOOK)
+  support on [hours]|off|status|log   let the support account sign in for a while, and see what it did (module support)
   help                  show this help
 
 Runs docker compose with sudo from /opt/obento/compose, so it uses the live settings in
@@ -92,6 +93,9 @@ case "$cmd" in
                       off) compose up -d vaultwarden; echo "Vaultwarden sign-ups are off." ;;
                       *)   echo "obento: use 'obento signups on' or 'obento signups off'" >&2; exit 2 ;;
                     esac ;;
+  support)          [[ -x /opt/obento/modules/support/support.sh ]] || { echo "obento: support isn't installed; run 'obento update'" >&2; exit 1; }
+                    sudo=(); [[ $EUID -eq 0 ]] || sudo=(sudo)
+                    exec "${sudo[@]}" /opt/obento/modules/support/support.sh "$@" ;;
   help|-h|--help)   usage ;;
   *)                echo "obento: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
 esac

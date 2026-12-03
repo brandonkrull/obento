@@ -484,6 +484,7 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
 ## 9. Off-site backup
 
 1. Backblaze: create a **private** bucket + an application key limited to that bucket. Fill the restic vars in `.env`.
+   Better: let `scripts/b2-setup.sh` make both, with a key that can't delete backups (below).
 2. Save `RESTIC_PASSWORD` in Vaultwarden **and** on paper in a drawer.
 3. `sudo ./install.sh && sudo /opt/obento/scripts/backup.sh --init`
 4. First run: `sudo systemctl start --no-block obento-backup` (without `--no-block` the command waits until the
@@ -494,6 +495,69 @@ Keep Google Drive as it is until step 9 (off-site backup) has finished and been 
 
 **Only now cancel Google One.** Then go through [HANDOVER.md](HANDOVER.md) part 1 with another adult, so the
 backup can be read and the server kept running without you.
+
+### Backups the server can't delete
+
+The server needs a Backblaze key to upload backups. With an ordinary "Read and Write" key, anyone who takes
+over the server (ransomware, a thief, or whoever looks after it) can also delete every backup with that key.
+`scripts/b2-setup.sh` sets the bucket up so the server's key can add backups but never destroy them. Run it on
+your own computer (not the server) with the family's Backblaze account; it needs the `b2` tool
+(`brew install b2-tools`) and asks for a key that may create buckets and keys (the master application key):
+
+```bash
+scripts/b2-setup.sh new <bucket-name>          # a new install: bucket, lifecycle rule, keys
+scripts/b2-setup.sh existing <bucket-name>     # an existing bucket: same rule and keys, every backup kept
+```
+
+What it does, and why each part matters:
+
+- **The server's key has no `deleteFiles`** (only `listBuckets,listFiles,readFiles,writeFiles`, for this one
+  bucket). On B2, deleting a file without that right only **hides** it: the file stays, and a key with
+  `deleteFiles` can bring it back. Restic's S3 backend (the one obento uses) only ever hides files, so backups,
+  `forget --prune` and `check` keep working unchanged with this key; `backup.sh` isn't changed.
+- **A lifecycle rule keeps hidden files 30 days** (`--keep-hidden-days`), then B2 removes them for good. That's
+  the window to notice an attack ("Backup FAILED" or no "Backup OK" alerts) and get everything back. It also
+  means space freed by `prune` is only released after 30 days. Restic's own docs suggest one day to save space;
+  don't use that here, it would undo the protection.
+- **A second key for the family**, which can also delete, for that bucket only. It goes into the family's
+  password manager, never onto the server: it's for bringing hidden files back and for retiring the bucket.
+- **Optional: Object Lock** (`--lock-days N`): every upload can't be deleted by anyone, not even with the
+  account's own login, for N days (compliance mode). It can't be turned off for the bucket. It hasn't been
+  proven with restic on B2 yet (some tools fail to upload to locked buckets), so run a backup and
+  `restic check` straight after, and turn the default lock off again if uploads fail
+  (`b2 bucket update --default-retention-mode none <bucket>`).
+
+The script writes the keys to two files only you can read, and prints nothing secret. The server's file holds
+the lines for `~/obento/.env` (`RESTIC_REPOSITORY` for a new bucket, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`); copy it over (`scp`), replace those lines in `.env` with `nano`, `shred -u` the
+copy, then `sudo ./install.sh`. The new key reads the backup too, so it's also the one for the emergency sheet
+([HANDOVER part 5](HANDOVER.md#5-the-emergency-sheet)).
+
+**Switching an existing server** (it keeps every backup; nothing is uploaded again): run
+`scripts/b2-setup.sh existing <bucket>`. It shows the bucket's current lifecycle rules and asks before
+replacing them. Then put the two `AWS_*` lines into `~/obento/.env` (the repository stays the same),
+`sudo ./install.sh`, start a backup (`sudo systemctl start --no-block obento-backup`) and wait for "Backup OK".
+Only then delete the old key in Backblaze (**Application Keys**): until it's gone, it can still delete backups.
+Update the emergency sheet.
+
+**Getting hidden files back** (someone deleted or hid the backup with the server's key): on a computer, with
+the family's recovery key, copy the bucket as it was before the attack and read that copy with restic:
+
+```bash
+read -r  -p 'Recovery keyID: ' RCLONE_B2_ACCOUNT
+read -rs -p 'Recovery applicationKey: ' RCLONE_B2_KEY; echo
+export RCLONE_B2_ACCOUNT RCLONE_B2_KEY
+rclone copy --b2-version-at "2026-12-01 00:00:00" :b2:<bucket>/nas ./backup-copy   # a time before the attack
+restic -r ./backup-copy snapshots
+```
+
+or, for a few files, `b2 file unhide b2://<bucket>/<path>`. Do it within the lifecycle window (30 days).
+
+What this does and doesn't protect against, honestly: the server's key can't remove a backup for good, so
+ransomware on the server, or someone with root on it, can't destroy the off-site copy, only hide it for 30
+days. Anyone with the Backblaze account's login or the recovery key can still delete everything, unless Object
+Lock is on (then only what's older than the lock period). Keep both with the family, not with whoever looks
+after the server.
 
 ## Automatic TV and film downloads (optional, after step 6)
 
@@ -664,6 +728,144 @@ next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mai
 `/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
 
+## Share links for people without Tailscale (optional)
+
+Immich can share an album or a few photos with a link, but the link only opens on devices in your tailnet.
+The `share` module puts one small page on the internet so anyone with a link can open it (grandparents,
+friends), and nothing else: not Immich's sign-in, not the other apps, not the albums nobody shared.
+
+How it works: **Immich Public Proxy** ([github.com/alangrainger/immich-public-proxy](https://github.com/alangrainger/immich-public-proxy),
+actively maintained, AGPL-3.0, run unmodified from its `alangrainger/immich-public-proxy:4` image) sits between
+the internet and Immich. It has no Immich login or API key: for each link it asks Immich, as any visitor would,
+for what that link shares, and it answers every other address with an error. It only reads; it can't change or
+delete anything in Immich. It listens on `127.0.0.1:3013` only, and **Tailscale Funnel** publishes that one port
+on the internet as `https://tamago.<tailnet>.ts.net:10000`. Immich itself, and every other app, stays on the
+tailnet as before. Password-protected and expiring links keep working: the page asks for the password, and an
+expired link shows an error.
+
+Why port 10000: Funnel only offers 443, 8443 and 10000 on the server's `ts.net` name, and 443 and 8443 are
+already the apps' (Traefik answers 443 with the `domain` module; without it, `tailscale serve` uses 443 and
+8443). Some office and school networks block unusual ports; at home and on phones it works.
+
+1. **Allow Funnel for the server** in the Tailscale admin console → **Access controls**. In the policy file, add
+   (or extend) `nodeAttrs` (for a server tagged `tag:obento`, use that tag as the target; tamago itself isn't
+   tagged, so name its owner's account or `autogroup:member`):
+
+   ```json
+   "nodeAttrs": [
+     { "target": ["tag:obento"], "attr": ["funnel"] }
+   ]
+   ```
+
+   HTTPS Certificates must be on (the DNS page), as for the apps.
+2. **Turn it on**: add `share` to `MODULES` in `~/obento/.env`, then `obento update && obento up`. `install.sh`
+   prints the page's address and starts Funnel on port 10000 (`sudo tailscale funnel status` shows
+   `https://tamago.<tailnet>.ts.net:10000 (Funnel on)` pointing at `http://127.0.0.1:3013`, and nothing else).
+3. **Tell Immich to make links with that address**: Immich → **Administration → Settings → Server → External
+   Domain** → `https://tamago.<tailnet>.ts.net:10000` → **Save**. Links made before still carry the old address;
+   copy them again from **Sharing** if they were sent already. (With the `domain` module this replaces
+   `https://photos.home.example.com` there; Immich only uses it for share links.)
+4. **Check from outside the tailnet** (phone on mobile data with Tailscale off): open a shared link; it shows the
+   photos. `https://tamago.<tailnet>.ts.net:10000/` and any made-up address give an error, and
+   `https://tamago.<tailnet>.ts.net` (Immich) doesn't answer at all.
+
+What's public, exactly: whatever someone shared with a link in Immich, while the link is valid, to anyone who
+has the link (links are long random keys, but can be forwarded). The server's `ts.net` name becomes visible on
+the internet (it was already in public certificate logs). Downloads are off on the page by default; Immich's
+"Allow download" on a link doesn't change that. To allow them, change `CONFIG` in `modules/share/compose.yml`
+(`"allowDownload": 1`, [IPP's options](https://docs.ipp.nz/config/)).
+
+**Your own tunnel instead of Funnel** (for example **Cloudflare Tunnel** with your own name such as
+`share.example.com`): set `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL=https://share.example.com` in `.env`, point
+the tunnel at `http://127.0.0.1:3013` only, and use that address as Immich's External Domain. In Cloudflare,
+add a cache rule that bypasses the cache for `/share/video/*`, or videos may not play. Note that Cloudflare
+then decrypts the traffic, so it can see the shared photos; Funnel passes them through encrypted.
+
+**Off**: remove `share` from `MODULES`, then `obento update && obento up`. `install.sh` turns off the Funnel on
+port 10000 (only if it points at the share page) and `obento up` removes the app. Set Immich's External Domain
+back; links already sent stop working.
+
+## Support access (optional)
+
+For a server someone else looks after (an installer, a relative): a separate account for them that can't sign
+in until the family lets it, for as long as the family chooses, with every session recorded where the family
+can see it. The owner's own account and access aren't changed.
+
+**On the server** (`support` module):
+
+```bash
+sudo obento support on [hours]   # let the support account sign in, for 4 hours (SUPPORT_HOURS) or as many as given (up to 168)
+sudo obento support off          # lock it again now; ends its open sessions
+sudo obento support status       # on or off, until when, what's running
+sudo obento support log          # when it was on and off, each session, and every recorded session
+sudo obento support log <TSID>   # replay one recorded session, as it looked on screen
+```
+
+Turning it on or off, and the first session in each half hour, also send an alert to the family's phones.
+When the time runs out, a timer (`obento-support-expire.timer`, every minute) locks the account and ends its
+sessions.
+
+To set it up: add `support` to `MODULES` (optionally `OPERATOR_USER`, `OPERATOR_SSH_KEYS`, `SUPPORT_HOURS` in
+`.env`), then `obento update`. `install.sh` creates the account (`obento-support`, home `/var/lib/obento-support`,
+no password) locked. It refuses to manage an account it didn't create, so it can't lock out the owner by
+mistake.
+
+How it works:
+
+- **Off**: the account has no sudo rule, its login shell is `nologin` and it has expired, so neither SSH with a
+  key nor Tailscale SSH can start a session or a command.
+- **On**: `/etc/sudoers.d/obento-support` gives it sudo, and its login shell is `support-shell.sh`, which runs
+  every session (interactive, a single command, `scp`) through `sudo`. sudo's own I/O logging records
+  everything typed and shown, in that session and in every `sudo` inside it, to `/var/log/obento-support`
+  (root only; `sudoreplay` plays it back). Session start and end, and on/off, go to the journal
+  (`journalctl -t obento-support`).
+- **Keys**: over Tailscale SSH, who may sign in as the account is decided by the tailnet policy (below).
+  `OPERATOR_SSH_KEYS` adds keys for plain SSH from the home network, in a root-owned file the account can't
+  change.
+
+**The tailnet policy.** The family's tailnet decides who can even reach the server. A starting point is
+[`modules/support/tailscale-policy.json`](../modules/support/tailscale-policy.json) (Tailscale's policy file is
+HuJSON, so comments are allowed when you paste it; the file itself is plain JSON). Replace the email addresses
+and `family-admin` (the owner's account name on the server). It:
+
+- tags the server `tag:obento` (owned by the family's admins; join it with `sudo tailscale up --ssh
+  --advertise-tags=tag:obento`). Tagging changes who the server belongs to in Tailscale, and the default rule
+  ("everyone may SSH into their own devices") then no longer covers it, which is why the policy has its own
+  rules for the family. On a server the owner already reaches with their own account (like tamago), put the
+  family rules in the policy before tagging it, or the owner's own Tailscale SSH stops working.
+- gives the family (`group:family`) every port on the server, and their own devices to each other.
+- gives the support people (`group:obento-support`) **only port 22** on the server, not the apps, and only as
+  the `obento-support` account, with `"action": "check"`: Tailscale makes them sign in again in the browser
+  at least every hour (`checkPeriod`).
+
+What the family toggles, and where:
+
+| To | Do | Enforced by |
+|---|---|---|
+| Let support in for a while | `sudo obento support on 4` | The server: the account is locked otherwise |
+| End it now | `sudo obento support off` | The server |
+| See what was done | `sudo obento support log` | The server's recording (see the limits below) |
+| Stop a support company for good | Admin console → **Access controls**: remove them from `group:obento-support` (or **Users** → remove) | Tailscale |
+
+Give support people the **Member** role in the tailnet, not Admin: an admin can edit the policy file and so
+change these rules.
+
+**What is and isn't enforced**, honestly:
+
+- Enforced: the account can't sign in while support is off, by any route (Tailscale SSH or plain SSH). It's
+  locked again when the time runs out, even across a reboot. Support people can't reach the apps' ports over
+  the tailnet with the policy above. The owner's account, SSH settings and firewall aren't changed.
+- Recorded on the server, so not tamper-proof: while support is on, the account has root (it needs it to
+  work), and root can in principle delete or edit local logs, extend its own time (the alert then says the
+  support account did it), or leave something running. What it can't take back are the alerts already on the
+  family's phones: on, off, and "Support is working on the server" at the start of each session. The
+  recording also captures anything typed in a session, passwords included, so it's root only.
+- Recordings off the server: Tailscale can record Tailscale SSH sessions to a separate recorder machine that
+  support can't reach (`"recorder"` and `"enforceRecorder": true` on the support rule). As of December 2026
+  Tailscale no longer offers this (`tsrecorder`) to new tailnets, and ends it for existing ones in August
+  2027; its replacement, Tailscale PAM, is a paid enterprise product. Until there's a practical option, the
+  server's own recording plus the phone alerts are what backs "every session is logged".
+
 ## Routine (automatic)
 
 The jobs that keep the hard drives busy for long (scrub, SMART self-tests, backup, the mail archive's weekly
@@ -682,6 +884,7 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |
+| Support access runs out (module support) | checked every minute | "Support access off" |
 | Updates: Ubuntu, Docker, Tailscale, Node.js (not the kernel) | nightly, ~6 am | — (log: `/var/log/unattended-upgrades/`) |
 | Docker cleanup (old image layers, build cache) + reboot check | Sundays 4:30 am | "Reboot needed" when an update asks for one |
 

@@ -1,0 +1,6 @@
+[Unit]
+Description=Lock the support account when the time the family set runs out (module support)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/obento/modules/support/support.sh expire

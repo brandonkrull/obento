@@ -82,6 +82,8 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 `photos.` / `passwords.` / `files.` / `media.` / `adblock.` / `drives.` `<APPS_DOMAIN>` and the portal at
 `<APPS_DOMAIN>`, and Tailscale serves nothing. With the `downloads` module too: `requests.` (Seerr), `tv.`
 (Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (Roundcube, and IMAP on 993).
+With `share`: Tailscale Funnel publishes `https://<ts.net name>:10000` (the share-links page only) on the internet;
+it's the only thing obento ever puts on the internet, and only when the owner turns the module on.
 
 | Port (host) | What |
 |---|---|
@@ -94,6 +96,7 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 | 3010 | portal (127.0.0.1 only) |
 | 3011 | UPS battery for the portal, `modules/ups/ups-status.py` (127.0.0.1 only) |
 | 3012 | Hard drive (pool) space for the portal, `scripts/pool-status.py` (127.0.0.1 only) |
+| 3013 | Immich Public Proxy, the share-links page (127.0.0.1 only; module share publishes it on the internet as `<ts.net name>:10000` with Tailscale Funnel) |
 | 5055 | Seerr (127.0.0.1 only) |
 | 6767 | Bazarr (127.0.0.1 only) |
 | 7878 | Radarr (127.0.0.1 only) |

@@ -184,6 +184,15 @@ for m in $(modules_on); do
   # shellcheck disable=SC1090
   source "$REPO_DIR/modules/$m/install.sh"
 done
+# A module that is off can undo what it opened when it was on (off.sh: the operator account, a public page).
+for d in "$REPO_DIR"/modules/*/; do
+  m="$(basename "$d")"
+  if [[ ! -f "$d/off.sh" ]] || module_on "$m"; then continue; fi
+  # shellcheck disable=SC2034  # used by the module's off.sh
+  MODULE_DIR="/opt/obento/modules/$m"
+  # shellcheck disable=SC1090
+  source "$d/off.sh"
+done
 
 log "Scrutiny alerts (-> ntfy)"
 SCRUTINY_CONF="$SSD_DATA/scrutiny/config/scrutiny.yaml"
