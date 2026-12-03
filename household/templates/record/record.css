@@ -1,0 +1,133 @@
+/* The household record's print styles. The design reference is the canvas "Obento household record"
+   (docs/HOUSEHOLD-TOOLS.md); each page is a fixed US letter sheet so the printout matches it. Fonts are
+   embedded by record.py ($fonts); nothing loads from the web. */
+:root { --ink:#1C1A17; --body:#33302B; --muted:#5A544B; --rule:#8A8378; --accent:#2F3E6B;
+  --tint:#EEF0F7; --warm:#F4F1EB; --code-rule:#CFC5B5; }
+@page { size: letter; margin: 0; }
+* { box-sizing: border-box; }
+html { background: #E9E6E0; }
+body { margin: 0; color: var(--ink); font-family: Inter, system-ui, sans-serif;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+.serif, h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 500; }
+
+.page { width: 8.5in; height: 11in; padding: 72px; margin: 24px auto; background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column; gap: 18px; break-after: page; position: relative; }
+.page:last-of-type { break-after: auto; }
+.page.overflows { outline: 4px solid #B3261E; }
+
+.head { display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600; color: var(--accent); }
+h1 { font-size: 34px; line-height: 1.15; }
+h2 { font-size: 18px; }
+.lede { font-size: 14px; line-height: 1.55; color: var(--body); }
+.small { font-size: 13px; line-height: 1.55; color: var(--body); }
+.small strong, .lede strong, li strong { color: var(--ink); }
+.fine { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; padding: 7px 10px 7px 0;
+  font-size: 13px; line-height: 1.45; }
+th { font-weight: 600; }
+thead th { border-bottom: 1.5px solid var(--ink); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+th .sub { display: block; font-weight: 400; color: var(--body); }
+table.form th, table.form td { border-bottom: 1px solid var(--ink); vertical-align: bottom; padding: 7px 10px 4px 0;
+  height: 28px; }
+table.form th { width: 36%; }
+table.caps th { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+td.note { color: var(--body); font-style: italic; }
+td.pair .blank { width: auto; min-width: 1.4in; }
+td.note .blank { width: auto; min-width: 1.6in; border-bottom: 1px solid var(--ink); }
+td.line { border-bottom: 1px solid var(--ink); }
+ul, ol { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+li { font-size: 13px; line-height: 1.55; color: var(--body); }
+ol.steps { gap: 11px; }
+ol.steps li { font-size: 14px; }
+
+/* A value to fill in by hand: a ruled line. */
+.blank { display: inline-block; min-width: 2in; border-bottom: 1px solid var(--ink); height: 1.1em; vertical-align: bottom; }
+td .blank, th .blank { min-width: 0; width: 100%; border-bottom: 0; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.field > .label { font-weight: 600; }
+.field > .line { border-bottom: 1px solid var(--ink); min-height: 22px; display: flex; align-items: flex-end; }
+.field > .line .blank { border-bottom: 0; min-width: 0; flex: 1; }
+.field > .line { gap: 6px; white-space: nowrap; }
+.inline-field { display: flex; gap: 10px; align-items: flex-end; font-size: 13px; }
+.inline-field .line { flex: 1; border-bottom: 1px solid var(--ink); height: 18px; }
+.box { display: inline-block; width: 14px; height: 14px; border: 1.5px solid var(--ink); flex: none; position: relative; }
+.box.checked::after { content: ""; position: absolute; left: 3.5px; top: 0; width: 4px; height: 8px;
+  border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.check { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+
+.callout { border: 1.5px solid var(--accent); background: var(--tint); padding: 16px 20px; display: flex;
+  flex-direction: column; gap: 6px; }
+.frame { border: 2px solid var(--ink); padding: 16px 20px; display: flex; flex-direction: column; gap: 8px; }
+.quiet { background: var(--warm); padding: 18px 22px; }
+.quiet p { font-family: Fraunces, Georgia, serif; font-size: 19px; line-height: 1.5; }
+pre { margin: 6px 0 0; padding: 10px 12px; background: var(--warm); border: 1px solid var(--code-rule);
+  font-family: "Courier New", monospace; font-size: 12px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; }
+code { font-family: "Courier New", monospace; }
+.mono { font-family: "Courier New", monospace; overflow-wrap: anywhere; }
+
+.foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); display: flex;
+  justify-content: space-between; gap: 16px; font-size: 12px; color: var(--muted); }
+
+/* 1. Cover */
+.cover { gap: 0; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand span { font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 600; }
+.cover .title { margin-top: 200px; display: flex; flex-direction: column; gap: 20px; }
+.cover .eyebrow { font-size: 13px; }
+.cover h1 { font-size: 56px; line-height: 1.08; letter-spacing: -0.01em; }
+.cover .bar { width: 72px; height: 3px; background: var(--accent); }
+.cover .intro { font-family: Fraunces, Georgia, serif; font-size: 22px; line-height: 1.45; color: var(--body); max-width: 560px; }
+.cover .keep { margin-top: 64px; border: 1.5px solid var(--ink); padding: 22px 24px; display: flex; flex-direction: column; gap: 8px; }
+.cover .keep p:first-child { font-size: 15px; font-weight: 600; }
+.cover .keep p + p { font-size: 14px; line-height: 1.55; color: var(--body); }
+.cover .meta { margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.cover .end { margin-top: 28px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+
+/* 2. Contents */
+.page.howto { gap: 18px; }
+.howto td, .howto th { font-size: 14px; }
+
+/* 3. Inventory */
+.copies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.copies div { border: 1.5px solid var(--ink); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.copies div.offsite { border-color: var(--accent); background: var(--tint); }
+.copies span:first-child { font-family: Fraunces, Georgia, serif; font-size: 17px; }
+.copies span + span { font-size: 13px; color: var(--body); }
+
+/* 4. Emergency sheet */
+.page.sheet { gap: 10px; }
+.sheet h2 { font-size: 17px; margin-top: 4px; }
+
+/* 5. Sealed key */
+.seal { border: 2px solid var(--ink); padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 18px; }
+.seal .field .line { min-height: 26px; }
+.seal .secret { font-family: "Courier New", monospace; font-size: 15px; letter-spacing: 0.06em; overflow-wrap: anywhere; }
+.fold { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.fold span.rule { flex: 1; border-top: 1.5px dashed var(--muted); }
+table.log td { height: 26px; border-bottom: 1px solid var(--ink); }
+
+/* 11. Promises */
+ol.promises { list-style: none; padding: 0; gap: 0; border-top: 1.5px solid var(--ink); }
+ol.promises li { display: flex; gap: 18px; padding: 13px 0; border-bottom: 1px solid var(--rule); color: var(--ink); }
+ol.promises .n { font-family: Fraunces, Georgia, serif; font-size: 22px; color: var(--accent); width: 22px; flex: none; }
+ol.promises .t { font-weight: 600; font-size: 15px; display: block; }
+ol.promises .d { font-size: 13px; line-height: 1.5; color: var(--body); display: block; margin-top: 3px; }
+
+/* On screen only: what's missing, and pages whose content runs past the edge. */
+.screen-note { max-width: 8.5in; margin: 24px auto 0; padding: 12px 16px; background: #FFF8E1; border: 1px solid #C9A227;
+  font-size: 13px; line-height: 1.5; }
+.screen-note.overflow { background: #FDECEA; border-color: #B3261E; color: #7A1A14; font-weight: 600; }
+.screen-note[hidden] { display: none; }
+
+@media print {
+  html { background: none; }
+  .page { margin: 0; }
+  .screen-note { display: none; }
+}

@@ -9,9 +9,11 @@ Python new enough to read TOML), or as `python3 -I household/household.py`. See 
                                             or taken from the operator's Bitwarden vault; mode 600
   check   --intake FILE --env FILE|-        compare an existing .env with what the intake implies (key names
                                             only; values are never shown)
-  record  --intake FILE --env FILE|-        the household record (emergency sheet, sealed backup key, promises,
-                                            how to reach us), opened for printing and deleted afterwards
+  record  --intake FILE --env FILE|-        the 12-page household record, opened for printing; --check STAMP says
+                                            which pages changed since; --example shows the made-up family's
   devices --intake FILE [--env FILE|-]      a setup page per person, with QR codes, opened for printing
+
+Pages for printing are served once from memory at a random address on 127.0.0.1, never written to disk.
 
 No value from a .env or the vault is ever printed to the terminal. `--env -` reads the .env from stdin, so
 `ssh <server> cat obento/.env | household/household record ...` never puts it on the operator's disk.
@@ -24,7 +26,6 @@ if sys.version_info < (3, 11):
 
 import argparse
 import base64
-import datetime
 import html
 import json
 import os
@@ -32,11 +33,14 @@ import re
 import secrets
 import shutil
 import subprocess
-import tempfile
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record  # noqa: E402 (needs the line above)
+
 REPO = Path(__file__).resolve().parent.parent
+EXAMPLE_INTAKE = Path(__file__).resolve().parent / "intake.example.toml"
 ENV_EXAMPLE = REPO / ".env.example"
 MODULES_DIR = REPO / "modules"
 
@@ -124,7 +128,7 @@ def example_keys():
     return list(parse_env_text(ENV_EXAMPLE.read_text()))
 
 
-def read_intake(path):
+def read_intake(path, warn=True):
     try:
         with open(path, "rb") as f:
             intake = tomllib.load(f)
@@ -132,7 +136,8 @@ def read_intake(path):
         raise Refusal(f"Can't read {path}: {e.strerror}")
     except tomllib.TOMLDecodeError as e:
         raise Refusal(f"{path} isn't valid TOML: {e}")
-    warn_if_tracked(Path(path), "The intake")
+    if warn:
+        warn_if_tracked(Path(path), "The intake")
     return intake
 
 
@@ -209,18 +214,6 @@ def write_private(path, text, force=False):
     finally:
         if tmp.exists():
             tmp.unlink()
-
-
-def shred(path):
-    """Overwrite a file we wrote ourselves, then remove it."""
-    try:
-        size = path.stat().st_size
-        with open(path, "r+b") as f:
-            f.write(b"\0" * size)
-            f.flush()
-            os.fsync(f.fileno())
-    finally:
-        path.unlink(missing_ok=True)
 
 
 # ---------- the operator's vault (Bitwarden CLI) ----------
@@ -562,12 +555,7 @@ h1 { font-size:24pt; } h2 { font-size:16pt; margin-top:1.2em; } h3 { font-size:1
 table { border-collapse:collapse; width:100%; }
 td,th { text-align:left; vertical-align:top; padding:5px 8px 5px 0; border-bottom:1px solid var(--rule); }
 th { width:38%; font-weight:500; color:var(--muted); }
-.blank { display:inline-block; min-width:60%; border-bottom:1px solid var(--ink); height:1.1em; }
-.value { overflow-wrap:anywhere; }
-code, .secret { font-family:"SF Mono",Menlo,Consolas,monospace; font-size:10pt; word-break:break-all; }
-.secret { font-size:12pt; letter-spacing:.06em; }
-.seal { border:2px dashed var(--accent); border-radius:8px; padding:14px 16px; }
-ol.promises { padding-left:1.4em; } ol.promises li { margin:.5em 0; }
+code { font-family:"SF Mono",Menlo,Consolas,monospace; font-size:10pt; word-break:break-all; }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(2.1in,1fr)); gap:12px; }
 .app { border:1px solid var(--rule); border-radius:8px; padding:12px; break-inside:avoid; background:#fff8; }
 .qrs { display:flex; gap:14px; flex-wrap:wrap; }
@@ -590,13 +578,9 @@ def page(title, body):
             f"</head><body><main>{body}</main></body></html>\n")
 
 
-def row(label, value, blank=False):
-    shown = f'<span class="value">{esc(value)}</span>' if value and not blank else '<span class="blank"></span>'
-    return f"<tr><th>{esc(label)}</th><td>{shown}</td></tr>"
-
-
 def deliver(args, text, what):
-    """Write the page to stdout, a file outside any work tree, or a temporary file removed after printing."""
+    """Write the page to stdout or a file outside any work tree, or (the default) hand it to the browser from
+    memory, once, so it never touches the disk."""
     if args.out == "-":
         sys.stdout.write(text)
         return 0
@@ -606,28 +590,18 @@ def deliver(args, text, what):
         write_private(out, text, force=args.force)
         print(f"Wrote {out} (mode 600). Delete it once it's printed.", file=sys.stderr)
         return 0
-    tmpdir = Path(tempfile.mkdtemp(prefix="obento-"))
-    out = tmpdir / f"{what.replace(' ', '-')}.html"
-    try:
-        write_private(out, text)
-        opener = "open" if sys.platform == "darwin" else "xdg-open"
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+
+    def show(url):
         if not args.no_open and shutil.which(opener):
-            subprocess.run([opener, str(out)], check=False)
-            print(f"Opened the {what} in the browser. Print it, close the tab, then come back here.",
-                  file=sys.stderr)
+            subprocess.run([opener, url], check=False)
+            print(f"Opened the {what} in the browser. Print it, then come back here.", file=sys.stderr)
         else:
-            print(f"Open {out} in a browser and print it.", file=sys.stderr)
-        try:
-            with open("/dev/tty") as tty:
-                print("Press Return when it's printed, to delete the file... ", end="", file=sys.stderr, flush=True)
-                tty.readline()
-        except OSError:
-            print("No terminal to wait on: deleting the file now.", file=sys.stderr)
-    finally:
-        if out.exists():
-            shred(out)
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        print(f"Deleted the {what} file.", file=sys.stderr)
+            print(f"Open this address in a browser on this computer and print it (it works once): {url}",
+                  file=sys.stderr)
+
+    record.serve(text, show, record.wait_for_operator(what))
+    print(f"Closed the {what}: nothing was saved.", file=sys.stderr)
     return 0
 
 
@@ -663,95 +637,48 @@ def addresses(intake, env):
 # ---------- record ----------
 
 def cmd_record(args):
-    intake = read_intake(args.intake)
-    env = read_env(args.env)
-    hh, net, backup, care = (section(intake, n) for n in ("household", "network", "backup", "care"))
-    addr, _ = addresses(intake, env)
-    today = datetime.date.today().isoformat()
-    sealed = args.with_backup_key
-    web = env.get("APPS_DOMAIN") or ", ".join(v for k, v in addr.items() if k in ("photos", "files"))
-    admins = net.get("tailscale_admins", [])
+    if args.example:
+        intake = read_intake(EXAMPLE_INTAKE, warn=False)
+        env = intake_settings(intake)
+    elif not (args.intake and args.env):
+        raise Refusal("record needs --intake and --env (or --example for the made-up family).")
+    else:
+        intake = read_intake(args.intake)
+        env = read_env(args.env)
+    people(intake)
+    addr, mods = addresses(intake, env)
+    page_html, stamp = record.render(intake, env, addr, mods, PROMISES, record.today(),
+                                     with_secrets=args.with_backup_key)
+    if args.check:
+        return check_record(args.check, stamp)
+    gaps = record.missing(record.build_fields(intake, env, addr, mods, record.today()), mods)
+    if gaps:
+        print(f"Left blank to fill in by hand: {', '.join(gaps)}.", file=sys.stderr)
+    status = deliver(args, page_html, "household record")
+    print(f"Record {stamp['record']}, printed {stamp['printed']}.", file=sys.stderr)
+    if args.stamp and args.out != "-":
+        out = Path(args.stamp).expanduser()
+        write_private(out, json.dumps(stamp, indent=2) + "\n", force=True)
+        print(f"Wrote its stamp (fingerprints only, no values) to {out}.", file=sys.stderr)
+    return status
 
-    sheet = f"""
-<section class="page">
-  <div class="eyebrow">Household record</div>
-  <h1>{esc(hh.get('name', 'Your household'))}</h1>
-  <p class="muted">Filled in on {today}. Keep it like a passport: one copy at home, one somewhere else
-  (with a relative, or in a safe deposit box). Don't scan it or save a copy on a computer.</p>
-  <h2>Home server emergency sheet</h2>
-  <table>
-    {row('Runs it', hh.get('runs_it'))}
-    {row('Helper (name, phone)', hh.get('helper'))}
-    {row('The server', f"{hh.get('server', '')}, {hh.get('location', '')}".strip(', '))}
-    {row('Web addresses', web)}
-    {row('Passwords', f"Bitwarden organization {hh.get('bitwarden_organization', '')}, collection “Home server”"
-         if hh.get('bitwarden_organization') else '', )}
-  </table>
-  <h3>Off-site backup (Backblaze B2, read with restic; see docs/HANDOVER.md part 4A)</h3>
-  <table>
-    {row('Repository', env.get('RESTIC_REPOSITORY'))}
-    <tr><th>Key ID, application key, backup password</th><td>In the sealed envelope (next page).</td></tr>
-    {row('Backblaze account (email)', backup.get('backblaze_account'))}
-    <tr><th>Backblaze password</th><td>In Bitwarden</td></tr>
-  </table>
-  <h3>Accounts that keep it running (sign-ins are in Bitwarden)</h3>
-  <table>
-    {row('Tailscale signs in with', net.get('tailscale_login'))}
-    {row('Tailscale admins', ', '.join(admins))}
-    {row('Domain registrar', net.get('registrar'))}
-    {row('Domain renews on', net.get('domain_renews'))}
-    {row('deSEC account', net.get('desec_account'))}
-    {row("The setup's code", hh.get('code'))}
-  </table>
-  <p class="muted">Update this sheet whenever one of these changes (a new Backblaze key, a new domain).</p>
-</section>"""
 
-    key_rows = "".join([
-        row("Repository", env.get("RESTIC_REPOSITORY")),
-        row("Key ID", env.get("AWS_ACCESS_KEY_ID"), blank=not sealed),
-        row("Application key", env.get("AWS_SECRET_ACCESS_KEY"), blank=not sealed),
-        row("Backup password", env.get("RESTIC_PASSWORD"), blank=not sealed),
-    ]).replace('class="value"', 'class="value secret"')
-    seal = f"""
-<section class="page">
-  <div class="eyebrow">Sealed backup key</div>
-  <h1>Your key to the off-site backup</h1>
-  <p>With these four values, anyone can read every photo, file and message in the backup, with or without the
-  server and with or without us. Fold this page, seal it in an envelope, and sign across the seal. Open it only
-  when you need the backup (docs/HANDOVER.md part 4A explains how) and seal a fresh copy afterwards.</p>
-  <div class="seal">
-    <table>{key_rows}</table>
-  </div>
-  <p class="muted">{'Printed from the server’s settings.' if sealed else
-  'Write the three blank values in by hand from Bitwarden, then seal it.'}</p>
-</section>"""
-
-    promises = "".join(f"<li><strong>{esc(t)}</strong> {esc(d)}</li>" for t, d in PROMISES)
-    promise_page = f"""
-<section class="page">
-  <div class="eyebrow">Obento</div>
-  <h1>The Obento Promises</h1>
-  <ol class="promises">{promises}</ol>
-</section>"""
-
-    reach_rows = "".join(row(label, care.get(key)) for label, key in [
-        ("Who looks after it", "by"), ("Your contact", "contact"), ("Phone", "phone"), ("Email", "email"),
-        ("When to call", "hours"), ("If we can't be reached", "partner")])
-    reach = f"""
-<section class="page">
-  <div class="eyebrow">How to reach us</div>
-  <h1>When you need a hand</h1>
-  <table>{reach_rows}</table>
-  <h3>Before you call</h3>
-  <ul>
-    <li>Websites won't load at home? The server is also your ad blocker. In the router app, set DNS to
-    <strong>Automatic</strong> until it's back.</li>
-    <li>An alert on your phone says what happened. Read it to us, or forward it.</li>
-    <li>We come in only when you invite us: opening a support request is the invitation.</li>
-  </ul>
-</section>"""
-    return deliver(args, page(f"{hh.get('name', 'Household')} record", sheet + seal + promise_page + reach),
-                   "household record")
+def check_record(path, current):
+    """Compare today's record with a stamp from an earlier printing: 0 when nothing changed, 1 when pages did."""
+    try:
+        stamp = json.loads(sys.stdin.read() if path == "-" else Path(path).expanduser().read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        raise Refusal(f"Can't read the stamp {path}: {e}")
+    changed = record.compare(stamp, current)
+    if not changed:
+        print(f"Nothing changed since the record printed on {stamp.get('printed', '?')} "
+              f"(record {current['record']}).")
+        return 0
+    print(f"Changed since the record printed on {stamp.get('printed', '?')}: reprint these pages and note them "
+          "in the revision log (page 12).")
+    for line in changed:
+        print(f"  {line}")
+    return 1
 
 
 # ---------- devices ----------
@@ -921,16 +848,23 @@ def main():
     for name, func, helptext in [("record", cmd_record, "the printed household record"),
                                  ("devices", cmd_devices, "a device setup page per person")]:
         p = sub.add_parser(name, help=helptext)
-        p.add_argument("--intake", required=True)
-        p.add_argument("--env", required=(name == "record"), help=".env to read, or - for stdin")
+        p.add_argument("--intake", required=(name == "devices"))
+        p.add_argument("--env", help=".env to read, or - for stdin" + (" (required)" if name == "record" else ""))
         p.add_argument("--out", help="- for stdout, or a file outside any repository; "
-                                     "default: a temporary file, deleted after printing")
+                                     "default: served to the browser from memory, once")
         p.add_argument("--force", action="store_true", help="replace an existing --out file")
         p.add_argument("--no-open", action="store_true", help="don't open the browser; print the file's path")
         if name == "record":
             p.add_argument("--with-backup-key", action="store_true",
                            help="print the backup key ID, application key and password on the sealed page "
                                 "(otherwise they're left blank to write in by hand)")
+            p.add_argument("--stamp", metavar="FILE",
+                           help="after printing, save the page fingerprints and date here (no values), "
+                                "for --check later")
+            p.add_argument("--check", metavar="STAMP",
+                           help="don't print: say which pages changed since the printing STAMP describes (- for stdin)")
+            p.add_argument("--example", action="store_true",
+                           help="the made-up family from intake.example.toml, to check the layout")
         else:
             p.add_argument("--person", action="append", help="only this username (repeatable)")
             p.add_argument("--no-qr", action="store_true", help="leave out the QR codes")

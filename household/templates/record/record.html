@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>$title</title>
+<style>
+$fonts
+$css
+</style>
+</head>
+<body>
+<!-- The household record. Filled in by household/record.py with string.Template: every $$name is one value or one
+     prebuilt, escaped fragment; no logic here. Design reference: the canvas "Obento household record". Change a
+     page here and bump TEMPLATE_VERSION in record.py when the change matters on paper. -->
+$screen_notes
+<p class="screen-note overflow" id="overflow" hidden></p>
+
+<section class="page cover" data-page="1">
+<div class="brand">
+<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><rect x="1.5" y="1.5" width="25" height="25" rx="5" fill="none" stroke="#1C1A17" stroke-width="2"></rect><line x1="14" y1="1.5" x2="14" y2="26.5" stroke="#1C1A17" stroke-width="2"></line><line x1="14" y1="12" x2="26.5" y2="12" stroke="#1C1A17" stroke-width="2"></line></svg>
+<span>Obento</span>
+</div>
+<div class="title">
+<p class="eyebrow">Household record</p>
+<h1>$household_name</h1>
+<div class="bar"></div>
+<p class="intro">Where your family's photos, files, email and passwords are kept, how to reach them, and what to do if we, or you, can't be there.</p>
+</div>
+<div class="keep">
+<p>Keep this with your will and trust.</p>
+<p>It contains the means to open your family's backup. Store it as you would a passport or a deed: one copy at home, one somewhere safe away from home. Don't scan it, photograph it or save it on a computer.</p>
+</div>
+<div class="meta">
+<div class="field"><span class="label">Copy</span><span class="line">$copy_number&nbsp;of 2</span></div>
+<div class="field"><span class="label">Prepared on</span><span class="line">$prepared_on</span></div>
+<div class="field"><span class="label">Prepared by</span><span class="line">$prepared_by</span></div>
+</div>
+<p class="end"><span>Confidential. 12 pages.</span><span>Record $fingerprint · $fp1</span></p>
+</section>
+
+<section class="page howto" data-page="2">
+<div class="head">
+<p class="eyebrow">Start here</p>
+<h1>How to use this record</h1>
+<p class="lede">This record lets the right people reach your family's digital memories when you can't help them. You don't need to read it all: go to the page meant for you.</p>
+</div>
+<div class="stack">
+<h2>Who it's for</h2>
+<table>
+<tr><th style="width: 42%">You, day to day</th><td>Pages 3 and 12: what you have, and who to call</td></tr>
+<tr><th>Your spouse or partner</th><td>Page 7</td></tr>
+<tr><th>Your executor, trustee or successor</th><td>Page 8</td></tr>
+<tr><th>A technical helper</th><td>Pages 4, 5 and 9</td></tr>
+</table>
+</div>
+<div class="stack">
+<h2>What's inside</h2>
+<div class="cols2">
+<table>
+<tr><td style="width: 32px">3</td><td>What your family has</td></tr>
+<tr><td>4</td><td>Emergency sheet</td></tr>
+<tr><td>5</td><td>Sealed backup key</td></tr>
+<tr><td>6</td><td>Accounts and renewals</td></tr>
+<tr><td>7</td><td>If one of us can't be there</td></tr>
+</table>
+<table>
+<tr><td style="width: 32px">8</td><td>For the executor or trustee</td></tr>
+<tr><td>9</td><td>Getting the photos back</td></tr>
+<tr><td>10</td><td>Who may instruct Obento</td></tr>
+<tr><td>11</td><td>The Obento Promises</td></tr>
+<tr><td>12</td><td>Reaching us; revision log</td></tr>
+</table>
+</div>
+</div>
+<div class="stack">
+<h2>Where the two copies are kept</h2>
+<div class="inline-field"><span class="label" style="font-weight: 600; width: 64px">Copy 1</span><span class="line"></span></div>
+<div class="inline-field"><span class="label" style="font-weight: 600; width: 64px">Copy 2</span><span class="line"></span></div>
+</div>
+<p class="lede"><strong>Review it once a year,</strong> and whenever you update your will or trust, change a password on page 4 or 5, or add someone to the family. Note each change on page 12.</p>
+<div class="foot"><span>$footer_name · $fp2</span><span>Page 2 of 12</span></div>
+</section>
+
+<section class="page" data-page="3">
+<div class="head">
+<p class="eyebrow">The inventory</p>
+<h1>What your family has</h1>
+<p class="lede">Everything lives on a small server in your home, on two mirrored hard drives, with an encrypted copy kept offsite every day.</p>
+</div>
+<div class="copies" role="img" aria-label="Three copies: phones, the home server with two drives, and an encrypted offsite copy">
+<div><span>1. Your phones</span><span>New photos upload home on their own</span></div>
+<div><span>2. The home server</span><span>Two drives, each a full copy</span></div>
+<div class="offsite"><span>3. Offsite copy</span><span>Encrypted, daily, at Backblaze</span></div>
+</div>
+<table>
+<thead><tr><th style="width: 26%">What</th><th style="width: 30%">Where it lives</th><th style="width: 14%">Offsite</th><th>Readable without the server?</th></tr></thead>
+$inventory_rows
+</table>
+<div class="stack">
+<h2>The server</h2>
+<div class="cols2">
+<div class="field"><span class="label">Where it stands</span><span class="line">$location</span></div>
+<div class="field"><span class="label">Its name</span><span class="line">$server</span></div>
+<div class="field"><span class="label">Alerts go to (phones)</span><span class="line">$alerts_to</span></div>
+<div class="field"><span class="label">Installed on</span><span class="line">$installed_on</span></div>
+</div>
+</div>
+<div class="foot"><span>$footer_name · $fp3</span><span>Page 3 of 12</span></div>
+</section>
+
+<section class="page sheet" data-page="4">
+<div class="head">
+<p class="eyebrow">For a technical helper</p>
+<h1>Emergency sheet</h1>
+<p class="lede">Fill in any blank by hand, in ink. Passwords are never written here: they're in Bitwarden, or in the sealed envelope on page 5.</p>
+</div>
+<h2>Who</h2>
+<table class="form">
+<tr><th>Runs it</th><td>$runs_it</td></tr>
+<tr><th>Second adult</th><td>$second_adult</td></tr>
+<tr><th>Helper (name, phone)</th><td>$helper</td></tr>
+</table>
+<h2>The server</h2>
+<table class="form">
+<tr><th>Where it stands</th><td>$location</td></tr>
+<tr><th>Web addresses</th><td>$web</td></tr>
+<tr><th>Passwords</th><td class="note">Bitwarden organization $bitwarden_organization, collection “Home server”</td></tr>
+</table>
+<h2>Off-site backup (Backblaze B2, read with restic)</h2>
+<table class="form">
+<tr><th>Repository (starts with s3:)</th><td class="mono">$restic_repository</td></tr>
+<tr><th>Backblaze account (email)</th><td>$backblaze_account</td></tr>
+<tr><th>Key ID, app key, backup password</th><td class="note">In the sealed envelope, page 5</td></tr>
+<tr><th>Backblaze password</th><td class="note">In Bitwarden</td></tr>
+</table>
+<h2>Accounts that keep it running</h2>
+<table class="form">
+<tr><th>Tailscale signs in with</th><td>$tailscale_login</td></tr>
+<tr><th>Tailscale admins</th><td>$tailscale_admins</td></tr>
+<tr><th>Domain registrar, renews on</th><td class="pair">$registrar_renews</td></tr>
+<tr><th>DNS (deSEC) account</th><td>$desec_account</td></tr>
+<tr><th>The setup's code</th><td>$code</td></tr>
+</table>
+<div class="foot"><span>$footer_name · Printed $prepared_on · $fp4</span><span>Page 4 of 12</span></div>
+</section>
+
+<section class="page" data-page="5">
+<div class="head">
+<p class="eyebrow">Keep sealed</p>
+<h1>Your key to the offsite backup</h1>
+<p class="lede">With these four values, anyone can read every photo, file and message in the backup, with or without the server and with or without us. $seal_how Fold this page, seal it in an envelope and sign across the seal. Open it only when you need the backup (page 9), then seal a fresh copy.</p>
+</div>
+<div class="seal">
+$seal_fields
+</div>
+<div class="fold"><span class="rule"></span><span>Fold here, seal, and sign across the seal</span><span class="rule"></span></div>
+<div class="cols3">
+<div class="field"><span class="label">Sealed on</span><span class="line"></span></div>
+<div class="field"><span class="label">Sealed by</span><span class="line"></span></div>
+<div class="field"><span class="label">Witnessed by</span><span class="line"></span></div>
+</div>
+<div class="stack">
+<h2>Each time it's opened</h2>
+<table class="log">
+<tr><th style="width: 22%">Date</th><th style="width: 26%">Opened by</th><th>Why</th><th style="width: 16%">Resealed</th></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+<div class="foot"><span>$footer_name · Confidential · $fp5</span><span>Page 5 of 12</span></div>
+</section>
+
+<section class="page" data-page="6">
+<div class="head">
+<p class="eyebrow">Keep these paid</p>
+<h1>Accounts and renewals</h1>
+<p class="lede">These accounts are in your name, not ours, so they keep working without us. The one that matters most is the offsite backup: if its card stops working, the backup is eventually deleted.</p>
+</div>
+<table>
+<thead><tr><th style="width: 22%">Account</th><th style="width: 30%">If it lapses</th><th style="width: 24%">In whose name</th><th>Paid by, renews</th></tr></thead>
+$account_rows
+</table>
+<div class="callout">
+<p style="font-size: 14px; font-weight: 600">When a card is replaced or expires</p>
+<p class="small">Update Backblaze first, then the web address. If a bank or card account is closed after a death, ask the executor to move these charges before it closes (page 8).</p>
+</div>
+<div class="foot"><span>$footer_name · $fp6</span><span>Page 6 of 12</span></div>
+</section>
+
+<section class="page" data-page="7">
+<div class="head">
+<p class="eyebrow">For a spouse or partner</p>
+<h1>If something happens to one of us</h1>
+</div>
+<div class="quiet">
+<p>Nothing stops working, and nothing needs doing today. Phones keep backing up and the server keeps running. Take your time.</p>
+</div>
+<ol class="steps">
+<li><strong>Call us when you're ready</strong> (page 12). We'll go through the rest with you, at your pace, and nothing is changed without you.</li>
+<li><strong>Their photos are already yours to see.</strong> Each adult's library was shared with the other at install, so you can open them in the photos app now.</li>
+<li><strong>Their passwords:</strong> request emergency access to their vault on the Bitwarden website (your passwords address), under Settings, Emergency access. It opens after the waiting period below. We can help.</li>
+<li><strong>Keep page 6 paid.</strong> If their card paid for the offsite backup, move it to yours before that card is closed.</li>
+<li><strong>Keep their phone charged and don't erase it</strong> until we've confirmed that everything on it is safely home.</li>
+<li><strong>Their email</strong> is kept in the archive at home, every message. For their Google and Apple accounts themselves, see what they set up below.</li>
+<li><strong>When you're ready,</strong> we update this record with you: who runs it, who gets alerts, who can let us in.</li>
+</ol>
+<div class="stack">
+<h2 style="font-size: 17px">Set up at install</h2>
+<div class="cols2">
+<div class="check">$box_emergency_access<span>Emergency access between the adults</span></div>
+<div class="inline-field"><span style="font-weight: 600">Waiting period</span><span class="line">$waiting_days</span><span>days</span></div>
+<div class="check">$box_photos_shared<span>Photo libraries shared between the adults</span></div>
+<div class="check">$box_second_admin<span>Second adult is a network admin</span></div>
+<div class="check">$box_google_inactive<span>Google Inactive Account Manager</span></div>
+<div class="check">$box_apple_legacy<span>Apple Legacy Contact</span></div>
+</div>
+</div>
+<div class="foot"><span>$footer_name · $fp7</span><span>Page 7 of 12</span></div>
+</section>
+
+<section class="page" data-page="8">
+<div class="head">
+<p class="eyebrow">For the executor, trustee or successor</p>
+<h1>Looking after the family's digital memories</h1>
+<p class="lede">This household keeps its photos, videos, files and email on a small computer in the home, with an encrypted copy offsite. For most families it holds things that exist nowhere else. Treat it like the family albums, not like an appliance.</p>
+</div>
+<div class="frame">
+<p style="font-size: 14px; font-weight: 600">Before anything else</p>
+<ul>
+<li>Don't unplug, sell, recycle or wipe the server, or any phone or computer, until the photos are confirmed copied.</li>
+<li>Don't let the card that pays the offsite backup lapse (page 6). Move the charge before closing an account.</li>
+<li>Don't share the sealed key (page 5). Whoever holds it can read everything.</li>
+</ul>
+</div>
+<h2 style="font-size: 19px">Then, in this order</h2>
+<ol class="steps">
+<li><strong>Contact Obento</strong> (page 12). The people named on page 10 may instruct us; anyone else, please bring your letters of administration, letters testamentary or certificate of trust, and the death certificate.</li>
+<li><strong>Decide who receives copies</strong> of the photos and files. Several family members can each have a full copy. We can prepare them on drives, or a helper can follow page 9.</li>
+<li><strong>Confirm the copies</strong> with the people receiving them before changing anything else.</li>
+<li><strong>Decide the server's future.</strong> A family member can keep it running, and we move it into their name. Or it can be closed: cancel the care plan, then the accounts on page 6, with the offsite backup last of all.</li>
+<li><strong>Wipe the drives</strong> before the hardware leaves the family, or give them to the family member who keeps the photos.</li>
+</ol>
+<p class="small"><strong>If Obento can't be reached,</strong> the partner named on page 12 can take over, or any capable technician can follow page 9 with the emergency sheet and the sealed key.</p>
+<div class="foot"><span>$footer_name · $fp8</span><span>Page 8 of 12</span></div>
+</section>
+
+<section class="page" data-page="9">
+<div class="head">
+<p class="eyebrow">For a technical helper</p>
+<h1>Getting the photos back without the server</h1>
+<p class="lede">No server and no Obento needed: just a Mac with internet, free space at least the size of the photo library, the emergency sheet (page 4) and the sealed key (page 5).</p>
+</div>
+<ol class="steps">
+<li><strong>Install the backup reader.</strong> Install Homebrew (instructions at brew.sh), then in Terminal:
+<pre>brew install restic</pre></li>
+<li><strong>Open the backup.</strong> In Terminal type <code>bash</code>, press Return, and paste these lines. They ask for the four values from the sealed key; the secret ones don't show as you type.
+<pre>read -r  -p 'Repository: ' RESTIC_REPOSITORY
+read -r  -p 'Key ID: ' AWS_ACCESS_KEY_ID
+read -rs -p 'Application key: ' AWS_SECRET_ACCESS_KEY; echo
+read -rs -p 'Backup password: ' RESTIC_PASSWORD; echo
+export RESTIC_REPOSITORY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD
+restic snapshots</pre>
+If that lists the daily backups, the key is right.</li>
+<li><strong>Copy out the photos</strong> into a folder called Restore in your home folder:
+<pre>$restore_photos</pre>
+$restore_mail</li>
+<li><strong>Open them.</strong> In the Photos app choose File, Import, and pick the Restore folder. Dates come from the photos themselves.</li>
+</ol>
+<p class="small"><strong>Rebuilding the whole server</strong> (albums, files, passwords) is a longer job for an experienced helper: the step-by-step guide is in the setup's code (address on page 4), file docs/HANDOVER.md, part 4.</p>
+<div class="foot"><span>$footer_name · $fp9</span><span>Page 9 of 12</span></div>
+</section>
+
+<section class="page" data-page="10">
+<div class="head">
+<p class="eyebrow">Your instructions to us</p>
+<h1>Who may instruct Obento</h1>
+<p class="lede">If neither account holder can be reached, we act only on instructions from the people below, in this order.</p>
+</div>
+<table class="form caps">
+<tr><th style="width: 4%"></th><th style="width: 28%">Name</th><th style="width: 20%">Relationship</th><th style="width: 20%">Phone</th><th>Email</th></tr>
+$instruct_rows
+</table>
+<div class="stack">
+<h2>What we'll ask for</h2>
+<ul>
+<li>From a person named above: proof of identity, and a death certificate or a doctor's letter if an account holder can't act.</li>
+<li>From anyone else: letters testamentary, letters of administration, a certificate of trust, or a power of attorney.</li>
+<li>We confirm by calling the number written on this page, never one given to us in an email or text.</li>
+</ul>
+</div>
+<div class="stack">
+<h2>How we get in</h2>
+<p class="small">Our access to the server is off until someone on this page or an account holder asks for help. Each session is recorded, and the family can read the log.</p>
+</div>
+<div class="stack" style="gap: 16px; margin-top: 6px">
+<h2>Signed</h2>
+<div class="cols2" style="gap: 26px 32px">
+<div class="field"><span class="line" style="min-height: 30px"></span><span class="fine">Account holder · date</span></div>
+<div class="field"><span class="line" style="min-height: 30px"></span><span class="fine">Account holder · date</span></div>
+<div class="field"><span class="line" style="min-height: 30px"></span><span class="fine">For Obento · date</span></div>
+</div>
+</div>
+<p class="fine">This page matches the care plan agreement. If they ever differ, the most recently signed one applies.</p>
+<div class="foot"><span>$footer_name · $fp10</span><span>Page 10 of 12</span></div>
+</section>
+
+<section class="page" data-page="11">
+<div class="head">
+<p class="eyebrow">Our side of the agreement</p>
+<h1>The Obento Promises</h1>
+<p class="lede">Eight promises, each one something you can check.</p>
+</div>
+<ol class="promises">
+$promise_items
+</ol>
+<div class="foot"><span>$footer_name · $fp11</span><span>Page 11 of 12</span></div>
+</section>
+
+<section class="page" data-page="12">
+<div class="head">
+<p class="eyebrow">When you need a hand</p>
+<h1>How to reach us</h1>
+</div>
+<table class="form">
+<tr><th style="width: 34%">Who looks after it</th><td>$care_by</td></tr>
+<tr><th>Your contact</th><td>$care_contact</td></tr>
+<tr><th>Phone</th><td>$care_phone</td></tr>
+<tr><th>Email</th><td>$care_email</td></tr>
+<tr><th>When to call</th><td>$care_hours</td></tr>
+<tr><th>If we can't be reached (partner)</th><td>$care_partner</td></tr>
+</table>
+<div class="stack">
+<h2>Before you call</h2>
+<ul>
+<li>Websites won't load at home? If the server is your ad blocker, set the router's DNS to Automatic until it's back.</li>
+<li>An alert on your phone says what happened. Read it to us, or forward it.</li>
+<li>We come in only when you invite us: opening a support request is the invitation.</li>
+</ul>
+</div>
+<div class="stack">
+<h2>Revision log</h2>
+<p class="small">Each time anything in this record changes, note it here and update both copies.</p>
+<table class="log">
+<tr><th style="width: 18%">Date</th><th>What changed</th><th style="width: 18%">Pages</th><th style="width: 14%">Initials</th></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+<div class="foot"><span>$footer_name · $fp12</span><span>Page 12 of 12</span></div>
+</section>
+
+<script>
+// On screen only: name any page whose content runs past its bottom edge, before anyone prints it cut off.
+addEventListener("load", function () {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    var over = [];
+    document.querySelectorAll(".page").forEach(function (p) {
+      if (p.scrollHeight > p.clientHeight + 1) { p.classList.add("overflows"); over.push(p.dataset.page); }
+    });
+    if (over.length) {
+      var note = document.getElementById("overflow");
+      note.textContent = (over.length === 1 ? "Page " + over[0] + " runs over" : "Pages " + over.join(", ") + " run over")
+        + ": its end would be cut off on paper. Shorten what's on it before printing.";
+      note.hidden = false;
+    }
+  });
+});
+</script>
+</body>
+</html>

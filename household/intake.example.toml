@@ -17,6 +17,8 @@ timezone = "America/Los_Angeles"
 # Where the box stands, for the emergency sheet.
 location = "Hall closet, on the shelf beside the router"
 runs_it = "Alex Rivera"
+# The day the box was installed, for the record's inventory page.
+installed_on = "2026-11-14"
 helper = "Jordan Lee, (555) 010-0123"
 bitwarden_organization = "Rivera household"
 # Where the setup's code lives (github.com/<account>/obento).
@@ -30,6 +32,22 @@ phone = "(555) 010-0100"
 email = "care@example.com"
 hours = "Weekdays 9 to 6; urgent problems any time"
 partner = "Example Home Tech, (555) 010-0199"
+
+[succession]
+# What the household set up so the family can reach everything if one of them can't: printed as checkboxes on
+# the record's page 7 (unset or false prints an empty box to tick by hand).
+emergency_access = true             # Bitwarden emergency access between the adults
+waiting_days = 7                    # its waiting period
+photos_shared = true                # each adult's Immich library shared with the other
+google_inactive_manager = false
+apple_legacy_contact = true
+# Who may instruct us if neither account holder can be reached, in order (the record's page 10). Make the
+# same people "may instruct" in the fleet record: fleet add-contact ... --may-instruct --proof "...".
+[[succession.instruct]]
+name = "Rosa Rivera"
+relationship = "Alex's sister"
+phone = "(555) 010-0142"
+email = "rosa@example.com"
 
 [network]
 # Own web addresses (photos.<domain>, ...): the domain, or "" for <server>.<tailnet> addresses.

@@ -11,7 +11,7 @@ and run on the operator's computer (or, for passwords, the family's Mac), never 
 | `household/household init` | An intake file started from a server's existing `.env` | Operator's computer |
 | `household/household env` | The box's `.env`: settings from the intake, secrets generated or from our vault | Operator's computer |
 | `household/household check` | What differs between a box's `.env` and its intake (setting names only) | Operator's computer |
-| `household/household record` | The printed household record: emergency sheet, sealed backup key, promises, how to reach us | Operator's computer, printed at install |
+| `household/household record` | The printed household record, 12 pages: what the family has, the emergency sheet, the sealed backup key, what to do if one of them can't be there, who may instruct us, the promises | Operator's computer, printed at install |
 | `household/household devices` | A setup page per person: each app's App Store link and server address as QR codes | Operator's computer, printed or opened on a laptop |
 | `household/password-import.sh` | Passwords imported into a person's vault, export files destroyed | The family's Mac |
 
@@ -97,23 +97,61 @@ is empty: the server's secrets stay where they are, and `check`, `record` and `d
 
 ## The household record
 
-The record is left at install and kept like a passport: the emergency sheet
-([HANDOVER part 5](HANDOVER.md#5-the-emergency-sheet)) filled in, the sealed backup key, the Obento Promises
-card, and how to reach us. Its values belong on paper only.
+The record is left at install and kept with the family's will: twelve letter-size pages for the people who
+might need it, each told which page is theirs (page 2). Its values belong on paper only.
+
+| Page | What | Filled from |
+|---|---|---|
+| 1 | Cover: whose record, prepared when and by whom, which copy | `[household] name`, `[care] by` |
+| 2 | How to use it: who reads which page, where the two copies are kept | (written in by hand) |
+| 3 | What the family has, where each thing lives, what's readable without the server | modules; `location`, `server`, the adults, `installed_on` |
+| 4 | Emergency sheet ([HANDOVER part 5](HANDOVER.md#5-the-emergency-sheet)) | `[household]`, `[network]`, `[backup]`, `RESTIC_REPOSITORY` |
+| 5 | Sealed backup key | `RESTIC_REPOSITORY`; the key and password only with `--with-backup-key` |
+| 6 | Accounts and renewals | modules, `[network] domain_renews` |
+| 7 | If something happens to one of us | `[succession]`: what was set up at install |
+| 8 | For the executor or trustee | (the same for every family) |
+| 9 | Getting the photos back without the server | `IMMICH_UPLOAD_LOCATION`, `MAIL_LOCATION` |
+| 10 | Who may instruct Obento, signed | `[[succession.instruct]]` |
+| 11 | The Obento Promises | `PROMISES` in `household.py` (the brand brief) |
+| 12 | How to reach us; revision log | `[care]` |
 
 ```bash
-ssh <server> cat obento/.env | household/household record --intake intake.toml --env -
+ssh <server> cat obento/.env | household/household record --intake intake.toml --env - \
+  --stamp ~/obento-households/<household>/record-stamp.json
 ```
 
-It writes the page to a private temporary folder, opens it in the browser, and waits. Print it (two copies:
-one at home, one somewhere else), close the tab, and press Return: the file is overwritten and deleted.
-`--out -` writes it to stdout instead, and `--out <file>` saves it, but never inside a git work tree.
+Before it opens, it names any value the intake doesn't give (for example "Helper, Domain renewal date"): those
+print as ruled lines to write in by hand, so add them to the intake and run it again, or leave them to the pen.
+The page is then handed to the browser **from memory**: served once at a random address on `127.0.0.1`, never
+written to disk, and gone when you press Return after printing. A second visit to the address gets nothing.
+Print two copies (one at home, one somewhere else). `--out -` writes the page to stdout instead, and
+`--out <file>` saves it, but never inside a git work tree.
 
-**The sealed backup key.** By default the key ID, application key and backup password are blank on that page,
+**Is the paper still current?** Each page's footer carries a short fingerprint of what it prints (the cover
+has one for the whole record); none is made from a secret, and the date isn't part of it. `--stamp FILE` saves
+the fingerprints and the date after printing (no values, so the file is safe anywhere). Later:
+
+```bash
+ssh <server> cat obento/.env | household/household record --intake intake.toml --env - \
+  --check ~/obento-households/<household>/record-stamp.json
+```
+
+lists the pages that changed (exit 1), so you reprint just those and note them in the revision log on page 12;
+a change to the layout itself says to reprint all of it. Review it once a year in any case.
+
+**The sealed backup key.** By default the key ID, application key and backup password are blank on page 5,
 to be written in by hand from Bitwarden. With `--with-backup-key` they're printed from the `.env`. Either way,
 fold that page, seal it in an envelope and sign across the seal: with those values anyone can read the whole
 backup. Print it on a printer you trust (a home or office printer on USB or the local network, not a shop or
 a cloud print service), and don't save the page as a PDF.
+
+**Changing the pages.** The design reference is the canvas "Obento household record"; the code copy is
+[`household/templates/record/`](../household/templates/record/) (`record.html` with one `$name` per value,
+`record.css`, and the fonts, Fraunces and Inter under the SIL Open Font License, built into the page so
+printing loads nothing from the web). Copy a design change in by hand, check it with
+`household/household record --example` (the made-up family; a red banner names any page that runs past its
+edge), bump `TEMPLATE_VERSION` in `household/record.py` if it matters on paper, and update the saved pages:
+`UPDATE_GOLDEN=1 python3 -I -m unittest discover -s household/tests`, then review the diff.
 
 ## Device setup pages
 
@@ -131,9 +169,9 @@ to Bitwarden for it.
 
 Addresses come from the `.env` when you pass it (so `HOST_<NAME>` renames apply), otherwise from the intake.
 Without a domain they're the `<server>.<tailnet>.ts.net` addresses. Apps of modules that are off are left out;
-children get Tailscale, photos and films unless their `apps` say otherwise. The page is handled like the
-record (temporary file, deleted after printing), because it holds the household's addresses; it holds no
-secrets, so the family may keep the printout.
+children get Tailscale, photos and films unless their `apps` say otherwise. The page is handed to the browser
+like the record (from memory, once), because it holds the household's addresses; it holds no secrets, so the
+family may keep the printout.
 
 ## Passwords
 
@@ -174,4 +212,4 @@ FileVault, which encrypts the whole disk, is what keeps any remains unreadable, 
 - Household files (intake, `.env`, record) live outside every repository; the tools refuse otherwise.
 - No secret or `.env` value is printed to the terminal. Secrets reach the vault through a pipe, not the
   command line, so they don't show in the process list.
-- The record and device pages are made offline and deleted after printing.
+- The record and device pages are made offline and handed to the browser from memory, never saved.

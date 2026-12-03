@@ -224,8 +224,8 @@ Until it's done, part 4A gets photos and mail out of the backup onto any Mac.
 
 Copy this onto paper by hand (don't save a filled-in copy on a computer), and keep it like a passport. With the
 four backup values alone, anyone can read the backup. To print it filled in from the server's settings instead,
-use `household/household record` ([HOUSEHOLD-TOOLS](HOUSEHOLD-TOOLS.md#the-household-record)): it deletes its
-file once the sheet is printed.
+use `household/household record` ([HOUSEHOLD-TOOLS](HOUSEHOLD-TOOLS.md#the-household-record)): it's page 4
+of the household record, which is printed without ever being saved on the computer.
 
 ```
 HOME SERVER EMERGENCY SHEET                                   filled in on: ____________
