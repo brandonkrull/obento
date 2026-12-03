@@ -494,6 +494,12 @@ def cmd_check(args):
 
 # ---------- init ----------
 
+def toml_str(value: str) -> str:
+    """A TOML basic string. json.dumps alone writes characters outside the BMP (an emoji) as surrogate pairs,
+    which TOML rejects, so non-ASCII stays as it is."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def cmd_init(args):
     env = read_env(args.env)
     mods = [m for m in env.get("MODULES", "opencloud,ups").split(",") if m]
@@ -505,7 +511,7 @@ def cmd_init(args):
                "PORTAL_TITLE", "PORTAL_LOGO")
     extras = {k: v for k, v in env.items()
               if v and (k in carried or (EXTRA_KEY.match(k) and k != "COMPOSE_PROFILES"))}
-    env_table = "\n".join(f"{k} = {json.dumps(v)}" for k, v in extras.items())
+    env_table = "\n".join(f"{k} = {toml_str(v) if isinstance(v, str) else json.dumps(v)}" for k, v in extras.items())
     replacements = {
         "domain": env.get("APPS_DOMAIN", ""), "timezone": env.get("TZ", "America/Los_Angeles"),
         "ntfy_url": env.get("NTFY_URL", "https://ntfy.sh"), "endpoint": endpoint, "bucket": bucket,
@@ -513,9 +519,9 @@ def cmd_init(args):
     }
     text = example
     # The replacements go in through a function, so re.sub takes them as they are: a value's backslashes (and
-    # json.dumps' \uXXXX for any accented letter) would otherwise be read as escapes.
+    # toml_str's escapes) would otherwise be read as re escapes.
     for key, value in replacements.items():
-        text = re.sub(rf'(?m)^{key} = ".*?"', lambda _m, k=key, v=value: f"{k} = {json.dumps(v)}", text, count=1)
+        text = re.sub(rf'(?m)^{key} = ".*?"', lambda _m, k=key, v=value: f"{k} = {toml_str(v)}", text, count=1)
     text = re.sub(r'(?m)^modules = \[.*\]', lambda _m: f"modules = {json.dumps(mods)}", text, count=1)
     text = re.sub(r"(?ms)^\[env\]\n.*?(?=^\[|\Z)", lambda _m: f"[env]\n{env_table}\n\n", text, count=1)
     # The box's secrets already exist: keep them where they are.
