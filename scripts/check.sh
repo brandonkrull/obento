@@ -4,6 +4,7 @@
 #   obento check                          # what your own user can see, no sudo
 #   sudo obento check                     # every check: settings, drives, backup, network setup
 #   sudo obento check --send-test-alert   # and send one test alert (it reaches everyone's phones)
+#   sudo obento check --json              # the results as JSON, as the heartbeat sends them
 # heartbeat.sh runs the same checks every 15 minutes (obento-heartbeat.timer); sourcing this file only defines them.
 _check_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 source "$_check_dir/lib.sh"
@@ -12,6 +13,7 @@ set +e
 
 COMPOSE_DIR="${COMPOSE_DIR:-/opt/obento/compose}"
 declare -A CHECK_STATUS=() CHECK_DETAIL=()
+CHECK_ORDER=()
 CHECK_REPORT="" CHECK_SUMMARY="" FAILS=0 WARNS=0 PASSES=0 SKIPS=0 NEED_SUDO=0
 SETTINGS="" SEND_TEST="" MODS="" LAN_SRC="" LAN_DEV="" BACKUP_LAST=""
 
@@ -28,6 +30,7 @@ result() {
   CHECK_STATUS[$2]="$1"
   # shellcheck disable=SC2034
   CHECK_DETAIL[$2]="$3"
+  CHECK_ORDER+=("$2")
   line="$(printf '%s  %-16s %s' "$tag" "$2" "$3")"
   CHECK_REPORT+="$line"$'\n'
   [[ -n "${CHECK_QUIET:-}" ]] || printf '%s\n' "$line"
@@ -433,18 +436,42 @@ run_checks() {
   CHECK_SUMMARY="$PASSES ok, $WARNS warnings, $FAILS failed, $SKIPS skipped"
 }
 
-usage() { sed -n '2,6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+# check_json: the results as one JSON object, for the heartbeat's check-in (and 'obento check --json'). Says how
+# the server is, never what's on it: no file, account or person names.
+check_json() {
+  local name reboot=false uptime
+  [[ -f /run/reboot-required ]] && reboot=true
+  uptime="$(cut -d. -f1 /proc/uptime 2>/dev/null)"
+  for name in "${CHECK_ORDER[@]}"; do
+    jq -n --arg n "$name" --arg s "${CHECK_STATUS[$name]}" --arg d "${CHECK_DETAIL[$name]}" \
+      '{name: $n, status: $s, detail: $d}'
+  done | jq -s -c --arg host "$(hostname)" --arg commit "$(head -1 /opt/obento/commit 2>/dev/null || echo unknown)" \
+    --argjson ok "$PASSES" --argjson warn "$WARNS" --argjson fail "$FAILS" --argjson skip "$SKIPS" \
+    --arg backup "${BACKUP_LAST:-}" --argjson reboot "$reboot" --arg uptime "${uptime:-}" '{
+      v: 1, host: $host, obento_commit: $commit,
+      counts: {ok: $ok, warn: $warn, fail: $fail, skip: $skip},
+      last_backup: (if $backup == "" then null else ($backup | tonumber) end),
+      reboot_needed: $reboot,
+      uptime_s: (if $uptime == "" then null else ($uptime | tonumber) end),
+      checks: .
+    }'
+}
+
+usage() { sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 main() {
-  local a
+  local a json=""
   for a in "$@"; do
     case "$a" in
       --send-test-alert) SEND_TEST=1 ;;
+      --json) json=1 ;;
       -h|--help) usage; exit 0 ;;
       *) echo "obento check: unknown option '$a'" >&2; usage >&2; exit 2 ;;
     esac
   done
+  [[ -n "$json" ]] && CHECK_QUIET=1
   run_checks
+  if [[ -n "$json" ]]; then check_json; (( FAILS == 0 )); return; fi
   echo
   echo "$CHECK_SUMMARY"
   (( NEED_SUDO )) && echo "Some checks need sudo: sudo obento check"

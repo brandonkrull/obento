@@ -1301,9 +1301,11 @@ off-site backup set up gets no such alert.
 
 **Heartbeat (optional, for whoever looks after the server).** A server that is off, offline or frozen sends no
 alerts at all. With a ping URL in `HEARTBEAT_URL`, the timer pings it every 15 minutes when no check failed,
-and pings `<HEARTBEAT_URL>/fail` with the failed checks when one did; the service alerts you when the pings stop
-or fail, and shows all your servers on one status page. Only the summary and the failed or warning lines are
-sent, never the full report. Without `HEARTBEAT_URL` nothing is sent anywhere.
+and pings `<HEARTBEAT_URL>/fail` when one did; the service alerts you when the pings stop or fail, and shows all
+your servers on one status page. Each ping carries every check's one-line result as JSON (`sudo obento check
+--json` shows exactly what): how the server is, never what's on it, so no file, account or person names.
+Without `HEARTBEAT_URL` nothing is sent anywhere. The obento fleet receiver accepts the same pings, so a
+server moves from healthchecks.io to it by changing only this URL.
 
 1. At [healthchecks.io](https://healthchecks.io) (free for up to 20 servers; or run your own Healthchecks, it's
    open source), add a check per server: name it after the server, period **15 minutes**, grace **30 minutes**,
