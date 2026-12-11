@@ -15,6 +15,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `proton` | Proton Mail Bridge on the server, so the mail archive keeps copying a family's email after it moved to Proton (`imap=proton-bridge` accounts) | `mail` |
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
+| `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`, `ups` and `pi`, plus `domain` and

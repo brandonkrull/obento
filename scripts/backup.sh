@@ -4,7 +4,7 @@
 #   sudo scripts/backup.sh            # run a backup now
 #   sudo scripts/backup.sh --verify   # deep check: read 5% of the repo's data back from B2
 #
-# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, the
+# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, notes, the
 # settings (/etc/obento) and the repo clone. Thumbnails/transcodes and the mail search index are skipped (they're
 # rebuilt).
 set -euo pipefail
@@ -47,6 +47,17 @@ for p in "$REPO_PATH" "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DA
          "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth"; do
   [[ -n "$p" && -d "$p" ]] && PATHS+=("$p")
 done
+# Notes (module notes): a consistent copy of nori's database, because the live file can be mid-write. Only the
+# copies are backed up; two days of them stay on the server. A failed copy is reported but doesn't stop the rest.
+if docker ps --format '{{.Names}}' | grep -qx nori; then
+  NOTES_DIR="${NOTES_DATA:-$SSD_DATA/notes}"
+  find "$NOTES_DIR/backups" -name 'nori-*.db' -mtime +1 -delete 2>/dev/null || true
+  if docker exec nori nori backup "/data/backups/nori-$(date +%F-%H%M).db"; then
+    PATHS+=("$NOTES_DIR/backups")
+  else
+    notify high "Notes not backed up" "nori couldn't make a copy of its database; the rest of the backup ran (obento logs nori)"
+  fi
+fi
 EXISTING=(); for p in "${PATHS[@]}"; do [[ -e "$p" ]] && EXISTING+=("$p"); done
 
 log "restic backup"

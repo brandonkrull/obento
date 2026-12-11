@@ -1,0 +1,7 @@
+# The notes tile on the portal (domain module).
+- Family:
+    - Notes:
+        icon: mdi-notebook-edit-outline
+        href: https://@notes@.{{HOMEPAGE_VAR_DOMAIN}}
+        description: Linked notes, searchable by meaning (nori)
+        siteMonitor: http://127.0.0.1:7171/api/session

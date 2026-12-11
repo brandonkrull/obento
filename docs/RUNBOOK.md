@@ -1213,6 +1213,66 @@ change these rules.
   2027; its replacement, Tailscale PAM, is a paid enterprise product. Until there's a practical option, the
   server's own recording plus the phone alerts are what backs "every session is logged".
 
+## Notes (optional)
+
+The `notes` module runs **nori**, the owner's own notes app, at `notes.<APPS_DOMAIN>`. Notes are written as
+blocks that link to pages and to each other, with backlinks, undo, and search that understands meaning
+("car maintenance" finds "the minivan needs an oil change"). Search by meaning uses a small model on the
+server (Ollama with nomic-embed-text), so notes never leave it. Everyone who opens notes signs in with one
+password.
+
+nori isn't a downloaded image: it's built on the server from a clone of its repository, which is private,
+so the server pulls it with its own read-only deploy key (like obento's).
+
+1. Clone nori as yourself (once):
+
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C "$(hostname) read-only deploy key for nori" -f ~/.ssh/github_nori
+   cat >> ~/.ssh/config <<'SSH'
+
+   # Read-only deploy key for brandonkrull/nori (pull only)
+   Host github-nori
+     HostName github.com
+     User git
+     IdentityFile ~/.ssh/github_nori
+     IdentitiesOnly yes
+   SSH
+   ```
+
+   Add `~/.ssh/github_nori.pub` to the nori repository as a read-only deploy key, then:
+
+   ```sh
+   git clone git@github-nori:brandonkrull/nori.git ~/nori
+   ```
+
+2. In `~/obento/.env`, add `notes` to `MODULES`, set `NOTES_SOURCE` to the clone (`/home/<you>/nori`) and
+   `NOTES_DATA=/tank/notes` (once the pool exists), then:
+
+   ```sh
+   obento update && obento up
+   ```
+
+   The first `obento up` builds nori (several minutes). Until step 3, `obento check` shows `nori` restarting:
+   it won't start without a password.
+
+3. Download the search model and choose the password:
+
+   ```sh
+   sudo obento setup notes
+   ```
+
+4. Open `https://notes.<APPS_DOMAIN>` and sign in. On the portal, the Notes tile goes green.
+
+**Updating nori**: `git -C ~/nori pull && obento up` (it rebuilds; database changes apply on start).
+**New password** (a lost device): `sudo obento setup notes --password` signs every device out.
+**Agents** use access tokens instead of the password: `docker exec nori nori token create <name>`.
+**Backups**: `backup.sh` makes a consistent copy of nori's database first (`/tank/notes/backups`) and sends
+that off-site; the live file isn't copied.
+
+What's where: the database in `NOTES_DATA` (owned by UID 10001, the app's user), the model in
+`/srv/notes-ollama` (re-downloadable), the address in `/opt/obento/generated/notes.env`. Turning the
+module off removes the apps and the address; the database stays.
+
 ## Proton Mail (optional, with the mail archive)
 
 For a family whose email moved to Proton Mail: the archive keeps copying it from Proton, the way it copies

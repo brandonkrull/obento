@@ -1,0 +1,46 @@
+# Notes (module notes; see modules/README.md). obento adds this file to compose/docker-compose.yml when the
+# module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Notes (nori)
+  # Built here from the owner's clone of nori (NOTES_SOURCE; 'git -C <clone> pull' and 'obento up' rebuild it,
+  # from cache when nothing changed). Its database and the nightly copies backup.sh sends off-site are in
+  # NOTES_DATA. Nothing answers without nori's password ('sudo obento setup notes'); it listens on 127.0.0.1
+  # only and Traefik adds HTTPS at notes.<APPS_DOMAIN>.
+  nori:
+    container_name: nori
+    image: obento-notes:local
+    build: ${NOTES_SOURCE:?set NOTES_SOURCE in .env to the nori clone (RUNBOOK "Notes")}
+    pull_policy: build
+    env_file:
+      - path: ../generated/notes.env     # NORI_PUBLIC_URL, written by install.sh from the address
+        required: false
+    environment:
+      NORI_EMBED_URL: http://notes-ollama:11434/v1
+      NORI_EMBED_MODEL: nomic-embed-text
+      NORI_EMBED_MIN_SIMILARITY: ${NOTES_MIN_SIMILARITY:-0.5}
+      TZ: ${TZ}
+    volumes:
+      - ${NOTES_DATA:-${SSD_DATA}/notes}:/data
+    ports:
+      - "127.0.0.1:7171:7171"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    depends_on: [notes-ollama]
+    restart: always
+
+  # The embedding model for search by meaning: Ollama (MIT) serving nomic-embed-text (Apache-2.0, ~300 MB,
+  # fine on the CPU). Only nori reaches it, on Docker's network for these apps; no published port.
+  # 'sudo obento setup notes' downloads the model.
+  notes-ollama:
+    container_name: notes-ollama
+    image: ${OBENTO_IMAGE_NOTES_OLLAMA:-ollama/ollama:latest}
+    volumes:
+      - ${SSD_DATA}/notes-ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      start_period: 20s
+      timeout: 10s
+    restart: always
