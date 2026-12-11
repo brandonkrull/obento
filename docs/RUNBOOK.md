@@ -1263,7 +1263,8 @@ so the server pulls it with its own read-only deploy key (like obento's).
 
 4. Open `https://notes.<APPS_DOMAIN>` and sign in. On the portal, the Notes tile goes green.
 
-**Updating nori**: `git -C ~/nori pull && obento up` (it rebuilds; database changes apply on start).
+**Updating nori**: `obento update && obento up`. With notes on, `obento update` pulls the nori clone too,
+and `obento up` rebuilds it; database changes apply on start.
 **New password** (a lost device): `sudo obento setup notes --password` signs every device out.
 **Agents** use access tokens instead of the password: `docker exec nori nori token create <name>`.
 **Backups**: `backup.sh` makes a consistent copy of nori's database first (`/tank/notes/backups`) and sends

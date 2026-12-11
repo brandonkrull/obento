@@ -71,12 +71,37 @@ list_modules() {
 COMPOSE_ENV=()
 
 # git pull as the repo's owner (their GitHub key), then install.sh. exec, because install.sh replaces this file.
+# as_owner_of <path> <command...>: runs the command as whoever owns <path> (their git keys, their files).
+as_owner_of() {
+  local owner
+  owner="$(stat -c %U "$1")"; shift
+  if [[ "$owner" == "$(id -un)" ]]; then "$@"; else sudo -u "$owner" "$@"; fi
+}
+
+# update_notes_source <repo>: with the notes module on, pulls the nori clone it builds from (NOTES_SOURCE),
+# so the next 'obento up' builds what's current. Read from the clone's .env without sourcing it. A failed
+# pull is reported and the update carries on: 'obento up' then builds the copy that's there.
+update_notes_source() {
+  local env="$1/.env" modules src
+  [[ -f "$env" ]] || return 0
+  modules="$(as_owner_of "$env" sed -n 's/^MODULES=//p' "$env" | tail -1 | tr -d "\"' ")"
+  src="$(as_owner_of "$env" sed -n 's/^NOTES_SOURCE=//p' "$env" | tail -1 | tr -d "\"'")"
+  [[ ",$modules," == *,notes,* && -n "$src" ]] || return 0
+  if [[ ! -d "$src/.git" ]]; then
+    echo "obento: NOTES_SOURCE ($src) isn't a git clone; notes weren't updated" >&2
+    return 0
+  fi
+  echo "Updating nori in $src"
+  as_owner_of "$src" git -C "$src" pull --ff-only \
+    || echo "obento: couldn't update nori in $src; 'obento up' builds the copy that's there" >&2
+}
+
 update_setup() {
-  local repo owner
+  local repo
   repo="$(cat /opt/obento/repo-path 2>/dev/null)" || true
   [[ -d "$repo/.git" ]] || { echo "obento: repo not found; run 'sudo ./install.sh' in your obento folder once" >&2; exit 1; }
-  owner="$(stat -c %U "$repo")"
-  if [[ "$owner" == "$(id -un)" ]]; then git -C "$repo" pull --ff-only; else sudo -u "$owner" git -C "$repo" pull --ff-only; fi
+  as_owner_of "$repo" git -C "$repo" pull --ff-only
+  update_notes_source "$repo"
   local sudo=()
   [[ $EUID -eq 0 ]] || sudo=(sudo)
   cd "$repo" && exec "${sudo[@]}" ./install.sh
