@@ -49,11 +49,12 @@ for p in "$REPO_PATH" "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DA
 done
 # Notes (module notes): a consistent copy of nori's database, because the live file can be mid-write. Only the
 # copies are backed up; two days of them stay on the server. A failed copy is reported but doesn't stop the rest.
+# Voice notes' audio (recordings/) is backed up as it is: each file is written once and never changes.
 if docker ps --format '{{.Names}}' | grep -qx nori; then
   NOTES_DIR="${NOTES_DATA:-$SSD_DATA/notes}"
   find "$NOTES_DIR/backups" -name 'nori-*.db' -mtime +1 -delete 2>/dev/null || true
   if docker exec nori nori backup "/data/backups/nori-$(date +%F-%H%M).db"; then
-    PATHS+=("$NOTES_DIR/backups")
+    PATHS+=("$NOTES_DIR/backups" "$NOTES_DIR/recordings")
   else
     notify high "Notes not backed up" "nori couldn't make a copy of its database; the rest of the backup ran (obento logs nori)"
   fi
