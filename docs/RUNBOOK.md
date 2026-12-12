@@ -1217,9 +1217,10 @@ change these rules.
 
 The `notes` module runs **nori**, the owner's own notes app, at `notes.<APPS_DOMAIN>`. Notes are written as
 blocks that link to pages and to each other, with backlinks, undo, and search that understands meaning
-("car maintenance" finds "the minivan needs an oil change"). Search by meaning uses a small model on the
-server (Ollama with nomic-embed-text), so notes never leave it. Everyone who opens notes signs in with one
-password.
+("car maintenance" finds "the minivan needs an oil change"), and voice notes: the microphone in its bar
+records you, and the transcript appears under the recording. Search by meaning and transcripts use models on
+the server (Ollama with nomic-embed-text, and whisper.cpp), so notes and recordings never leave it. Everyone
+who opens notes signs in with one password.
 
 nori isn't a downloaded image: it's built on the server from a clone of its repository, which is private,
 so the server pulls it with its own read-only deploy key (like obento's).
@@ -1252,8 +1253,9 @@ so the server pulls it with its own read-only deploy key (like obento's).
    obento update && obento up
    ```
 
-   The first `obento up` builds nori (several minutes). Until step 3, `obento check` shows `nori` restarting:
-   it won't start without a password.
+   The first `obento up` builds nori (several minutes), and `notes-whisper` downloads its speech model
+   (about 600 MB) on its first start. Until step 3, `obento check` shows `nori` restarting: it won't start
+   without a password.
 
 3. Download the search model and choose the password:
 
@@ -1267,11 +1269,15 @@ so the server pulls it with its own read-only deploy key (like obento's).
 and `obento up` rebuilds it; database changes apply on start.
 **New password** (a lost device): `sudo obento setup notes --password` signs every device out.
 **Agents** use access tokens instead of the password: `docker exec nori nori token create <name>`.
+**Voice notes from an iPhone** without opening notes: a Shortcut ("Record Audio", then "Get Contents of URL"
+posting the recording to `https://notes.<APPS_DOMAIN>/api/recordings` with an access token) files them on
+today's page; start it from the Action button or Back Tap. Steps in nori's `docs/DEPLOY.md` ("From an iPhone").
+The phone needs Tailscale on. `docker exec nori nori voice list` shows recent voice notes and their transcripts.
 **Backups**: `backup.sh` makes a consistent copy of nori's database first (`/tank/notes/backups`) and sends
-that off-site; the live file isn't copied.
+that off-site; the live file isn't copied. Voice notes' audio (`/tank/notes/recordings`) goes off-site as it is.
 
-What's where: the database in `NOTES_DATA` (owned by UID 10001, the app's user), the model in
-`/srv/notes-ollama` (re-downloadable), the address in `/opt/obento/generated/notes.env`. Turning the
+What's where: the database and voice notes' audio in `NOTES_DATA` (owned by UID 10001, the app's user), the
+models in `/srv/notes-ollama` and `/srv/notes-whisper` (re-downloadable), the address in `/opt/obento/generated/notes.env`. Turning the
 module off removes the apps and the address; the database stays.
 
 ## Proton Mail (optional, with the mail archive)

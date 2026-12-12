@@ -18,6 +18,7 @@ services:
       NORI_EMBED_URL: http://notes-ollama:11434/v1
       NORI_EMBED_MODEL: nomic-embed-text
       NORI_EMBED_MIN_SIMILARITY: ${NOTES_MIN_SIMILARITY:-0.5}
+      NORI_SPEECH_URL: http://notes-whisper:8080/v1
       TZ: ${TZ}
     volumes:
       - ${NOTES_DATA:-${SSD_DATA}/notes}:/data
@@ -26,7 +27,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]
-    depends_on: [notes-ollama]
+    depends_on: [notes-ollama, notes-whisper]
     restart: always
 
   # The embedding model for search by meaning: Ollama (MIT) serving nomic-embed-text (Apache-2.0, ~300 MB,
@@ -42,5 +43,33 @@ services:
     healthcheck:
       test: ["CMD", "ollama", "list"]
       start_period: 20s
+      timeout: 10s
+    restart: always
+
+  # Speech-to-text for voice notes: whisper.cpp's server (MIT) with a Whisper model (MIT). The first start
+  # downloads the model (large-v3-turbo-q5_0, about 550 MB; NOTES_SPEECH_MODEL picks a lighter one such as
+  # small.en) and a voice-activity model that skips silence, into /srv/notes-whisper. ffmpeg in the image
+  # (--convert) reads what browsers and iPhones record. Only nori reaches it; no published port. The audio
+  # itself stays in NOTES_DATA/recordings.
+  notes-whisper:
+    container_name: notes-whisper
+    image: ${OBENTO_IMAGE_NOTES_WHISPER:-ghcr.io/ggml-org/whisper.cpp:main}
+    volumes:
+      - ${SSD_DATA}/notes-whisper:/models
+    environment:
+      MODEL: ${NOTES_SPEECH_MODEL:-large-v3-turbo-q5_0}
+      THREADS: ${NOTES_SPEECH_THREADS:-8}
+    command:
+      - >-
+        set -e;
+        test -s /models/ggml-$$MODEL.bin || ./models/download-ggml-model.sh $$MODEL /models;
+        test -s /models/ggml-silero-v6.2.0.bin || ./models/download-vad-model.sh silero-v6.2.0 /models;
+        exec whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-$$MODEL.bin
+        --vad -vm /models/ggml-silero-v6.2.0.bin --convert
+        --inference-path /v1/audio/transcriptions -l auto -t $$THREADS
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/"]
+      start_period: 10m
+      interval: 30s
       timeout: 10s
     restart: always
