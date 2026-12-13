@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Mail search for Chat (module mail; RUNBOOK "Mail archive", "Chat").
+"""Mail for Chat (module mail; RUNBOOK "Mail archive", "Chat").
 
 A small MCP server (Streamable HTTP, JSON responses) that lets Chat (Open WebUI) search and read one person's
-mail archive. Each token belongs to one person ('sudo obento setup chat --mail <person>'), and every call signs
+mail archive, and write mail from that person's own accounts. Each token belongs to one person ('sudo obento setup chat --mail <person>'), and every call signs
 in to Dovecot as that person through the search login (<person>*search), which may only look up and read
 (dovecot.conf): it can't add, flag, move or delete anything, and it can't see anyone else's archive.
 
 Searches use the archive's own full-text index (Dovecot's flatcurve); nothing is copied or indexed here. The
 log says who searched, which tool and how many results, never what was searched for.
 
+Writing takes two calls: prepare_mail shows the finished email and holds it for an hour, and send_mail sends it
+once the person has said yes. It goes to mail-send (Postfix) signed in as <person>*send, which accepts only the
+person's own addresses and passes it on to their provider; the provider keeps the sent copy, and the sync brings
+it back into the archive. Tokens made with --read-only can't write.
+
 Python's standard library only. Settings (from compose.yml):
-  MAIL_SEARCH_CONFIG  folder with 'secret' (the search login's password) and 'tokens' ("<person> <sha256>")
+  MAIL_SEARCH_CONFIG  folder with 'secret' (the search login's password), 'send-secret' (the send login's),
+                      'tokens' ("<person> <sha256> [read]") and 'accounts' ("<person> <folder> <address> yes|no")
   MAIL_SEARCH_IMAP    Dovecot's IMAP address inside Docker's network, host:port
   MAIL_WEB_URL        the webmail's address, for links to each message (written by install.sh)
+  MAIL_SEND_SMTP      mail-send's submission address inside Docker's network, host:port
 """
 import base64
 import email
@@ -24,17 +31,24 @@ import imaplib
 import json
 import os
 import re
+import secrets
+import smtplib
 import sys
+import threading
 import time
 from datetime import date, datetime, timezone
-from email.utils import parsedate_to_datetime
+from email.message import EmailMessage
+from email.utils import formatdate, getaddresses, make_msgid, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 CONFIG = os.environ.get("MAIL_SEARCH_CONFIG", "/config")
 IMAP_HOST, _, IMAP_PORT = os.environ.get("MAIL_SEARCH_IMAP", "dovecot:31143").partition(":")
 WEB_URL = os.environ.get("MAIL_WEB_URL", "").rstrip("/")
 LISTEN_PORT = int(os.environ.get("MAIL_SEARCH_PORT", "8080"))
+SMTP_HOST, _, SMTP_PORT = os.environ.get("MAIL_SEND_SMTP", "mail-send:587").partition(":")
+DRAFT_LIFETIME = 3600
+MAX_RECIPIENTS = 20
 MAX_BODY = 1 << 20
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -50,8 +64,13 @@ class ToolError(Exception):
 
 # ------------------------------------------------------------------------------------------- who is asking
 
+class Caller:
+    def __init__(self, person, can_send):
+        self.person, self.can_send = person, can_send
+
+
 def person_for(token):
-    """The person a bearer token belongs to, or None. Read on every request, so new tokens apply at once."""
+    """Who a bearer token belongs to (a Caller), or None. Read on every request, so new tokens apply at once."""
     if not token:
         return None
     digest = hashlib.sha256(token.encode()).hexdigest()
@@ -63,17 +82,31 @@ def person_for(token):
     found = None
     for line in lines:
         parts = line.split()
-        if len(parts) == 2 and hmac.compare_digest(parts[1], digest):
-            found = parts[0]
+        if len(parts) in (2, 3) and hmac.compare_digest(parts[1], digest):
+            found = Caller(parts[0], can_send=parts[2:] != ["read"])
     return found
 
 
-def search_password():
+def config_secret(name):
     try:
-        with open(os.path.join(CONFIG, "secret"), encoding="utf-8") as f:
+        with open(os.path.join(CONFIG, name), encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
-        raise ToolError("The mail search isn't set up yet: run 'sudo obento setup chat --mail <person>' on the server.")
+        raise ToolError("Chat's mail isn't set up yet: run 'sudo obento setup chat --mail <person>' on the server.")
+
+
+def search_password():
+    return config_secret("secret")
+
+
+def own_accounts(person):
+    """The person's accounts from mail-accounts: [(folder, address, can_send)], in the file's order."""
+    try:
+        with open(os.path.join(CONFIG, "accounts"), encoding="utf-8") as f:
+            rows = [line.split() for line in f]
+    except OSError:
+        return []
+    return [(r[1], r[2], r[3] == "yes") for r in rows if len(r) == 4 and r[0] == person]
 
 
 # ------------------------------------------------------------------------------------------- IMAP
@@ -378,13 +411,147 @@ def list_accounts(person, _args):
     totals = {}
     with Archive(person) as archive:
         for folder, account in archive.folders():
-            totals[account] = totals.get(account, 0) + archive.count(folder)
+            if account != "Drafts":     # the webmail's drafts, not an account
+                totals[account] = totals.get(account, 0) + archive.count(folder)
     if not totals:
         return "This archive has no accounts yet.", 0
+    known = {f: (a, ok) for f, a, ok in own_accounts(person)}
     lines = [f"{person}'s mail archive:"]
-    lines += [f"- {a}: {n:,} message{'s' if n != 1 else ''}" for a, n in sorted(totals.items())]
+    for account, n in sorted(totals.items()):
+        address, can_send = known.get(account, ("", False))
+        lines.append(f"- {account}{f' ({address})' if address else ''}: {n:,} message{'s' if n != 1 else ''}"
+                     + ("; can send from here" if can_send else ""))
     return "\n".join(lines), len(totals)
 
+
+# ------------------------------------------------------------------------------------------- writing
+
+DRAFTS = {}
+DRAFTS_LOCK = threading.Lock()
+
+
+def addresses(value, name):
+    """A list of addresses from a string ("a@x, B <b@y>") or a list; refuses anything that isn't one."""
+    items = value if isinstance(value, list) else [value] if value else []
+    found = []
+    for item in items:
+        for _, address in getaddresses([str(item)]):
+            if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", address):
+                raise ToolError(f"'{str(item).strip()}' in {name} isn't a list of email addresses.")
+            found.append(address)
+    return found
+
+
+def compose_link(fields):
+    if not WEB_URL:
+        return ""
+    query = {"_task": "mail", "_action": "compose"}
+    query.update({f"_{k}": v for k, v in fields.items() if v})
+    return f"{WEB_URL}/?{urlencode(query)}"
+
+
+def prepare_mail(person, args):
+    accounts = own_accounts(person)
+    sendable = {a.lower(): (f, a) for f, a, ok in accounts if ok}
+    if not sendable:
+        raise ToolError(f"None of {person}'s accounts can send from here yet (RUNBOOK \"Writing mail\").")
+    to = addresses(args.get("to"), "to")
+    cc, bcc = addresses(args.get("cc"), "cc"), addresses(args.get("bcc"), "bcc")
+    subject = header_text(args.get("subject"))
+    body = str(args.get("body") or "").strip()
+    sender = str(args.get("from") or "").strip().lower()
+    headers = {}
+    reply_id = str(args.get("reply_to_id") or "").strip()
+    if reply_id:
+        uid, _, folder = reply_id.partition(":")
+        if not uid.isdigit() or not folder:
+            raise ToolError("'reply_to_id' is the id search_mail showed, like 1234:Gmail.")
+        with Archive(person) as archive:
+            if folder not in {f for f, _ in archive.folders()}:
+                raise ToolError(f"There's no folder '{folder}' in this archive.")
+            archive.examine(folder)
+            data = archive.uid_command("FETCH", uid, "(BODY.PEEK[HEADER])")
+        raw = next((item[1] for item in data if isinstance(item, tuple)), None)
+        if raw is None:
+            raise ToolError(f"There's no message {uid} in {folder}.")
+        original = email.message_from_bytes(raw, policy=email.policy.default)
+        if not to:
+            to = addresses(header_text(original["Reply-To"] or original["From"]), "the original's sender")
+        old_subject = header_text(original["Subject"])
+        subject = subject or (old_subject if old_subject.lower().startswith("re:") else f"Re: {old_subject}")
+        if original["Message-ID"]:
+            headers["In-Reply-To"] = header_text(original["Message-ID"])
+            headers["References"] = " ".join(filter(None, [header_text(original["References"]),
+                                                           header_text(original["Message-ID"])]))
+        if not sender:      # reply from the account the message came to
+            account = folder.split("/", 1)[0]
+            sender = next((a.lower() for f, a, ok in accounts if ok and f == account), "")
+    if not to:
+        raise ToolError("Who is it to? Give 'to' (or 'reply_to_id' to answer a message).")
+    if len(to) + len(cc) + len(bcc) > MAX_RECIPIENTS:
+        raise ToolError(f"That's more than {MAX_RECIPIENTS} recipients; send it from Gmail instead.")
+    if not body:
+        raise ToolError("The email has no text: give 'body'.")
+    sender = sender or next(iter(sendable))
+    if sender not in sendable:
+        raise ToolError(f"{person} can't send as {sender}. Their addresses: {', '.join(a for _, a in sendable.values())}.")
+    msg = EmailMessage()
+    msg["From"] = sendable[sender][1]
+    msg["To"] = ", ".join(to)
+    if cc:
+        msg["Cc"] = ", ".join(cc)
+    msg["Subject"] = subject or "(no subject)"
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=sendable[sender][1].split("@", 1)[1])
+    for k, v in headers.items():
+        msg[k] = v
+    msg.set_content(body + "\n")
+    draft = secrets.token_urlsafe(9)
+    with DRAFTS_LOCK:
+        now = time.monotonic()
+        for key in [k for k, d in DRAFTS.items() if now - d["at"] > DRAFT_LIFETIME]:
+            del DRAFTS[key]
+        DRAFTS[draft] = {"person": person, "msg": msg, "rcpts": to + cc + bcc, "at": now}
+    lines = ["Prepared, NOT sent yet. Show it to them exactly as below and send it with send_mail only after "
+             "they clearly say yes.", "",
+             f"From: {msg['From']}", f"To: {msg['To']}"]
+    if cc:
+        lines.append(f"Cc: {msg['Cc']}")
+    if bcc:
+        lines.append(f"Bcc: {', '.join(bcc)}")
+    lines += [f"Subject: {msg['Subject']}", "", body, "", f"draft_id: {draft} (good for an hour)"]
+    link = compose_link({"to": ", ".join(to), "cc": ", ".join(cc), "bcc": ", ".join(bcc),
+                         "subject": msg["Subject"], "body": body})
+    if link and not headers:
+        lines.append(f"To change it by hand instead, open it in the webmail: {link}")
+    return "\n".join(lines), 1
+
+
+def send_mail(person, args):
+    draft_id = str(args.get("draft_id") or "").strip()
+    with DRAFTS_LOCK:
+        draft = DRAFTS.get(draft_id)
+        if not draft or draft["person"] != person or time.monotonic() - draft["at"] > DRAFT_LIFETIME:
+            raise ToolError("There's no prepared email with that draft_id (they last an hour): prepare it again.")
+        del DRAFTS[draft_id]      # one send per draft, even if the call is repeated
+    msg = draft["msg"]
+    try:
+        with smtplib.SMTP(SMTP_HOST, int(SMTP_PORT or 587), timeout=60) as smtp:
+            smtp.login(f"{person}*send", config_secret("send-secret"))
+            smtp.send_message(msg, to_addrs=draft["rcpts"])
+    except smtplib.SMTPAuthenticationError:
+        raise ToolError(f"The mail server refused Chat's sign-in: run 'sudo obento setup chat --mail {person}' again.")
+    except smtplib.SMTPRecipientsRefused as e:
+        raise ToolError("Not sent: the mail server refused " + ", ".join(e.recipients) + ".")
+    except smtplib.SMTPSenderRefused:
+        raise ToolError(f"Not sent: {person} can't send as {msg['From']} from here.")
+    except (smtplib.SMTPException, OSError) as e:
+        raise ToolError(f"Not sent: the mail server isn't answering ({e.__class__.__name__}). Prepare it again later.")
+    return (f"Sent from {msg['From']} to {', '.join(draft['rcpts'])}. It's on its way through the account's own "
+            "provider; the copy in its Sent folder reaches the archive within a few minutes."), 1
+
+
+WRITING = {"prepare_mail", "send_mail"}
 
 TOOLS = {
     "search_mail": (search_mail, {
@@ -412,8 +579,33 @@ TOOLS = {
         }},
         "annotations": {"readOnlyHint": True},
     }),
+    "prepare_mail": (prepare_mail, {
+        "description": "Write an email from one of the person's own accounts, or a reply to a message from the "
+                       "archive. Nothing is sent: it returns the finished email and a draft_id. Always show the "
+                       "person the whole email and wait for them to clearly say yes before calling send_mail; if "
+                       "they want changes, prepare it again.",
+        "inputSchema": {"type": "object", "properties": {
+            "to": {"type": "string", "description": "Recipients' addresses, comma-separated (optional for a reply)"},
+            "cc": {"type": "string", "description": "Copy to, comma-separated"},
+            "bcc": {"type": "string", "description": "Blind copy to, comma-separated"},
+            "subject": {"type": "string", "description": "Subject (a reply gets Re: and the original's)"},
+            "body": {"type": "string", "description": "The text of the email, plain text"},
+            "from": {"type": "string", "description": "Which of their addresses to send from (default: the "
+                                                     "account the replied-to message came to, else their first)"},
+            "reply_to_id": {"type": "string", "description": "To answer a message: the id search_mail showed"},
+        }, "required": ["body"]},
+    }),
+    "send_mail": (send_mail, {
+        "description": "Send an email prepared with prepare_mail, only after the person has seen it and clearly "
+                       "said yes to sending it. Each draft_id sends once.",
+        "inputSchema": {"type": "object", "required": ["draft_id"], "properties": {
+            "draft_id": {"type": "string", "description": "The draft_id prepare_mail returned"},
+        }},
+        "annotations": {"destructiveHint": True},
+    }),
     "list_accounts": (list_accounts, {
-        "description": "List the email accounts in the person's archive, with how many messages each holds.",
+        "description": "List the email accounts in the person's archive: address, how many messages each holds "
+                       "and whether mail can be sent from it.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     }),
@@ -422,21 +614,25 @@ TOOLS = {
 
 # ------------------------------------------------------------------------------------------- MCP over HTTP
 
-def answer(person, request):
+def answer(caller, request):
+    person = caller.person
     method, params = request.get("method"), request.get("params") or {}
     if method == "initialize":
         asked = params.get("protocolVersion")
         return {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "obento-mail", "version": "1"},
-                "instructions": f"Searches and reads {person}'s email archive. Read-only."}
+                "instructions": f"Searches and reads {person}'s email archive"
+                + (" and writes email from their own accounts: always show the prepared email and send it only "
+                   "after they clearly say yes." if caller.can_send else ". Read-only.")}
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [{"name": name, **spec} for name, (_, spec) in TOOLS.items()]}
+        return {"tools": [{"name": name, **spec} for name, (_, spec) in TOOLS.items()
+                          if caller.can_send or name not in WRITING]}
     if method == "tools/call":
         name = params.get("name")
-        if name not in TOOLS:
+        if name not in TOOLS or (name in WRITING and not caller.can_send):
             raise LookupError(f"unknown tool {name}")
         started = time.monotonic()
         try:
@@ -480,8 +676,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?")[0] != "/mcp":
             return self.reply(404, {"error": "not found"})
         auth = self.headers.get("Authorization", "")
-        person = person_for(auth[7:].strip() if auth[:7].lower() == "bearer " else "")
-        if not person:
+        caller = person_for(auth[7:].strip() if auth[:7].lower() == "bearer " else "")
+        if not caller:
             return self.reply(401, {"error": "a token from 'sudo obento setup chat --mail <person>' is needed"},
                               [("WWW-Authenticate", 'Bearer realm="obento-mail"')])
         length = int(self.headers.get("Content-Length") or 0)
@@ -497,11 +693,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(request, dict) or "id" not in request:
                 continue                        # notifications and responses need no answer
             try:
-                replies.append({"jsonrpc": "2.0", "id": request["id"], "result": answer(person, request)})
+                replies.append({"jsonrpc": "2.0", "id": request["id"], "result": answer(caller, request)})
             except LookupError as e:
                 replies.append({"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32601, "message": str(e)}})
             except Exception as e:              # a bug here shouldn't take the chat down with it
-                log(person=person, error=e.__class__.__name__)
+                log(person=caller.person, error=e.__class__.__name__)
                 replies.append({"jsonrpc": "2.0", "id": request["id"],
                                 "error": {"code": -32603, "message": "the mail search failed"}})
         if not replies:

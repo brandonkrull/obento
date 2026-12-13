@@ -11,12 +11,12 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `ups` | A UPS on USB: clean shutdown on low battery, power alerts, the portal's battery gauge | |
 | `downloads` | Automatic TV and film downloads: Seerr, Sonarr, Radarr, Prowlarr, SABnzbd (Usenet), and subtitles with Bazarr | `domain` |
 | `pi` | The pi coding agent on the server, with Node.js 22, using your own model server | `PI_URL`, `PI_MODEL` |
-| `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), kept current every 5 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>`; `sudo obento mail add` adds an account | `domain` |
+| `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), kept current every 5 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>`, where people also write mail from their own accounts; `sudo obento mail add` adds an account | `domain` |
 | `proton` | Proton Mail Bridge on the server, so the mail archive keeps copying a family's email after it moved to Proton (`imap=proton-bridge` accounts) | `mail` |
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
-| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, reading and writing notes when they're on (`sudo obento setup chat`), searching one person's mail archive with their own token (`--mail <person>`), and a Models strip on the portal under the top row: each model, what it's used for, whether it answers and how fast | `domain`, `MODEL_SERVER` |
+| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, reading and writing notes when they're on (`sudo obento setup chat`), searching, reading and writing one person's mail with their own token (`--mail <person>`), and a Models strip on the portal under the top row: each model, what it's used for, whether it answers and how fast | `domain`, `MODEL_SERVER` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 ### On a model server

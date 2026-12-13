@@ -9,9 +9,12 @@
 #   app password  from myaccount.google.com/apppasswords (needs 2-Step Verification); spaces are ignored.
 #                 Google Workspace: the admin allows IMAP and app passwords for the account first.
 #
-# Any other email account with IMAP:  <person> <folder> <login> imap=<server>[:<port>] <password>
+# Any other email account with IMAP:  <person> <folder> <login> imap=<server>[:<port>] [smtp=<server>[:<port>]] <password>
 #   login         usually the email address
 #   server        the provider's IMAP server (port 993 unless given; another port must offer STARTTLS)
+#   smtp          optional: the provider's outgoing server, so mail written in the webmail or Chat can be sent
+#                 from this account (port 587 with STARTTLS unless given; 465 for TLS from the start). Gmail
+#                 accounts send through smtp.gmail.com without it. Sending needs the login to be the address.
 #   password      the rest of the line, exactly as typed (spaces included). iCloud, Yahoo, AOL and Fastmail want
 #                 an app-specific password; Outlook.com and Microsoft 365 don't allow passwords for IMAP at all.
 #   Proton Mail:  imap=proton-bridge, with the password Proton Mail Bridge shows (module proton; RUNBOOK
@@ -19,6 +22,6 @@
 #
 # alex   Gmail   alex@gmail.com        abcd efgh ijkl mnop
 # alex   Work    alex@example.com      qrst uvwx yzab cdef
-# alex   Old     alex@example.net      imap=mail.example.net   the password
+# alex   Old     alex@example.net      imap=mail.example.net   smtp=mail.example.net   the password
 # alex   Proton  alex@proton.me        imap=proton-bridge      Bridge's password
 # sam    Gmail   sam@gmail.com         ghij klmn opqr stuv

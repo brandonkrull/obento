@@ -23,7 +23,8 @@ services:
       - "127.0.0.1:1143:31143"
     restart: always
 
-  # Webmail for the archive at https://mail.<APPS_DOMAIN>, signing in with the archive's own passwords.
+  # Webmail for the archive at https://mail.<APPS_DOMAIN>, signing in with the archive's own passwords. Mail
+  # written here goes out through mail-send, from the person's own accounts only.
   roundcube:
     container_name: roundcube
     image: ${OBENTO_IMAGE_ROUNDCUBE:-roundcube/roundcubemail:1.7.x-apache}
@@ -32,15 +33,41 @@ services:
       ROUNDCUBEMAIL_DEFAULT_PORT: "31143"
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: zipdownload
-      # Nothing is sent from the archive.
-      ROUNDCUBEMAIL_SMTP_SERVER: ""
+      ROUNDCUBEMAIL_PLUGINS: zipdownload,virtuser_file
+      ROUNDCUBEMAIL_SMTP_SERVER: mail-send
+      ROUNDCUBEMAIL_SMTP_PORT: "587"
       TZ: ${TZ}
     volumes:
       # Roundcube's own settings and per-person preferences (Apache runs as www-data, 33).
       - ${SSD_DATA}/roundcube:/var/roundcube/db
+      # modules/mail/roundcube.php (drafts in the archive's Drafts, no sent copy) and each address's person,
+      # both written by install.sh.
+      - ${SSD_DATA}/mail/webmail/obento.php:/var/roundcube/config/obento.php:ro
+      - ${SSD_DATA}/mail/webmail:/var/roundcube/obento:ro
     ports:
       - "127.0.0.1:8090:80"
+    depends_on: [dovecot, mail-send]
+    restart: always
+
+  # Sending from the archive: Postfix (modules/mail/Dockerfile, built here), which passes mail written in the
+  # webmail or in Chat on to the sender's own provider (smtp.gmail.com, or the account's smtp= server), signed
+  # in as that account. It takes mail only from people signed in with the archive's passwords (checked by
+  # Dovecot), and only from their own addresses. No published port: only the webmail and Chat reach it.
+  mail-send:
+    container_name: mail-send
+    image: obento-mail-send:alpine3.22
+    build: ../modules/mail
+    pull_policy: never
+    command: ["sh", "/obento/mail-send.sh"]
+    volumes:
+      # mail-send.cf and mail-send.sh, copied by install.sh.
+      - ${SSD_DATA}/mail/send-app:/obento:ro
+      # Each address's provider, login and password, written by install.sh from mail-accounts (root only).
+      - ${SSD_DATA}/mail/send:/maps:ro
+      # Mail waiting to go out survives a restart. A Docker volume, as Postfix sets its own owners inside it.
+      - mail-send-queue:/var/spool/postfix
+    environment:
+      TZ: ${TZ}
     depends_on: [dovecot]
     restart: always
 
@@ -73,3 +100,6 @@ services:
       timeout: 5s
     depends_on: [dovecot]
     restart: always
+
+volumes:
+  mail-send-queue:
