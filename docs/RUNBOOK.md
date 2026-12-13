@@ -1219,7 +1219,8 @@ The `notes` module runs **nori**, the owner's own notes app, at `notes.<APPS_DOM
 blocks that link to pages and to each other, with backlinks, undo, and search that understands meaning
 ("car maintenance" finds "the minivan needs an oil change"), and voice notes: the microphone in its bar
 records you, and the transcript appears under the recording. Search by meaning and transcripts use models on
-the server (Ollama with nomic-embed-text, and whisper.cpp), so notes and recordings never leave it. Everyone
+the server (Ollama with nomic-embed-text, and whisper.cpp), so notes and recordings never leave it. Photos,
+scans and PDFs can be attached too, and their text is found by search (see "Attached files" below). Everyone
 who opens notes signs in with one password.
 
 nori isn't a downloaded image: it's built on the server from a clone of its repository, which is private,
@@ -1273,10 +1274,17 @@ and `obento up` rebuilds it; database changes apply on start.
 posting the recording to `https://notes.<APPS_DOMAIN>/api/recordings` with an access token) files them on
 today's page; start it from the Action button or Back Tap. Steps in nori's `docs/DEPLOY.md` ("From an iPhone").
 The phone needs Tailscale on. `docker exec nori nori voice list` shows recent voice notes and their transcripts.
+**Attached files**: paste, drop or "attach a file" in notes. PDF pages that hold text are read on the server.
+Photos and scanned pages need a vision model, which wants a GPU, so it runs on another machine at home: set
+`NOTES_OCR_URL=http://<its tailscale ip>:11434` in `~/obento/.env` (an Ollama 0.40 or newer there, with
+`ollama pull llamaindex/ocria-1`), then `obento up`. Those files are sent to that machine to be read, and
+nowhere else. When it's off, files wait and are read once it's back. `docker exec nori nori attach list`
+shows recent files and how reading went.
 **Backups**: `backup.sh` makes a consistent copy of nori's database first (`/tank/notes/backups`) and sends
-that off-site; the live file isn't copied. Voice notes' audio (`/tank/notes/recordings`) goes off-site as it is.
+that off-site; the live file isn't copied. Voice notes' audio (`/tank/notes/recordings`) and attached files
+(`/tank/notes/attachments`) go off-site as they are.
 
-What's where: the database and voice notes' audio in `NOTES_DATA` (owned by UID 10001, the app's user), the
+What's where: the database, voice notes' audio and attached files in `NOTES_DATA` (owned by UID 10001, the app's user), the
 models in `/srv/notes-ollama` and `/srv/notes-whisper` (re-downloadable), the address in `/opt/obento/generated/notes.env`. Turning the
 module off removes the apps and the address; the database stays.
 

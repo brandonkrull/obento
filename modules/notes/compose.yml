@@ -19,6 +19,11 @@ services:
       NORI_EMBED_MODEL: nomic-embed-text
       NORI_EMBED_MIN_SIMILARITY: ${NOTES_MIN_SIMILARITY:-0.5}
       NORI_SPEECH_URL: http://notes-whisper:8080/v1
+      # Reading text in attached photos and scanned pages: an Ollama server with a vision model, usually another
+      # machine at home with a GPU (NOTES_OCR_URL). Unset, photos are kept without text; PDF pages that hold text
+      # are read either way.
+      NORI_OCR_URL: ${NOTES_OCR_URL:-}
+      NORI_OCR_MODEL: ${NOTES_OCR_MODEL:-llamaindex/ocria-1}
       TZ: ${TZ}
     volumes:
       - ${NOTES_DATA:-${SSD_DATA}/notes}:/data
