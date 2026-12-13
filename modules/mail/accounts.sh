@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The mail archive's account list (/etc/obento/mail-accounts, from ~/obento/mail-accounts): source after lib.sh.
 # read_accounts fills these, one entry per mail account (see mail-accounts.example at the repo root):
-#   ACCOUNT_PERSON ACCOUNT_FOLDER ACCOUNT_ADDRESS ACCOUNT_SERVER ACCOUNT_PASSWORD
+#   ACCOUNT_PERSON ACCOUNT_FOLDER ACCOUNT_ADDRESS ACCOUNT_SERVER ACCOUNT_SMTP ACCOUNT_PASSWORD
 # ACCOUNT_SERVER is empty for Gmail, else the IMAP server as host or host:port.
 MAIL_ACCOUNTS="${MAIL_ACCOUNTS:-/etc/obento/mail-accounts}"
 # The sync login's password (plain, root only); its hash is in Dovecot's masters file.
@@ -17,22 +17,29 @@ PROTON_BRIDGE=proton-bridge
 PROTON_SKIP_FOLDERS='^(All Mail|Starred|Labels)($|/)'
 
 valid_person() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; }
-valid_folder() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != INBOX ]]; }
+# INBOX and Drafts are the archive's own folders (Drafts holds what people write in the webmail).
+valid_folder() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "${1,,}" != inbox && "${1,,}" != drafts ]]; }
 valid_server() { [[ "$1" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; }
 
 read_accounts() {
-  ACCOUNT_PERSON=() ACCOUNT_FOLDER=() ACCOUNT_ADDRESS=() ACCOUNT_SERVER=() ACCOUNT_PASSWORD=()
+  ACCOUNT_PERSON=() ACCOUNT_FOLDER=() ACCOUNT_ADDRESS=() ACCOUNT_SERVER=() ACCOUNT_SMTP=() ACCOUNT_PASSWORD=()
   [[ -f "$MAIL_ACCOUNTS" ]] || die "No $MAIL_ACCOUNTS: fill in ~/obento/mail-accounts, then 'obento update' (RUNBOOK \"Mail archive\")."
-  local person folder address password server n=0 seen=" "
+  local person folder address password server smtp n=0 seen=" "
   while read -r person folder address password; do
     n=$((n + 1))
     [[ -z "$person" || "$person" == \#* ]] && continue
-    server=""
+    server="" smtp=""
     if [[ "$password" == imap=* ]]; then
-      # Another IMAP server: its password is the rest of the line, kept as typed.
+      # Another IMAP server: its password is the rest of the line, kept as typed. smtp= (optional, before the
+      # password) is where mail written in the archive goes out; without it the account can't send from here.
       read -r server password <<< "$password"
       server="${server#imap=}"
       valid_server "$server" || die "mail-accounts line $n: '$server' isn't a server name (imap=host or imap=host:port)."
+      if [[ "$password" == smtp=* ]]; then
+        read -r smtp password <<< "$password"
+        smtp="${smtp#smtp=}"
+        valid_server "$smtp" || die "mail-accounts line $n: '$smtp' isn't a server name (smtp=host or smtp=host:port)."
+      fi
     else
       password="${password// /}"   # Gmail shows app passwords in groups of four
       [[ "$address" == ?*@?* ]] || die "mail-accounts line $n: '$address' isn't an email address."
@@ -44,7 +51,7 @@ read_accounts() {
     [[ "$seen" != *" $person/$folder "* ]] || die "mail-accounts line $n: $person already has a folder $folder."
     seen+="$person/$folder "
     ACCOUNT_PERSON+=("$person") ACCOUNT_FOLDER+=("$folder") ACCOUNT_ADDRESS+=("$address")
-    ACCOUNT_SERVER+=("$server") ACCOUNT_PASSWORD+=("$password")
+    ACCOUNT_SERVER+=("$server") ACCOUNT_SMTP+=("$smtp") ACCOUNT_PASSWORD+=("$password")
   done < "$MAIL_ACCOUNTS"
   (( ${#ACCOUNT_PERSON[@]} )) || die "$MAIL_ACCOUNTS lists no accounts."
 }
@@ -103,6 +110,39 @@ imap_login_test() {
   (( status == 0 )) && return 0
   grep -E '^(Err 1/|Failure)' <<< "$output" | head -3 >&2 || true
   return 1
+}
+
+# smtp_route <index>: where account <index>'s mail goes out, as a Postfix next hop (smtp:[host]:587, or
+# smtps:[host]:465 for implicit TLS); empty when it can't send from here: Proton Mail (not yet) or another
+# provider without smtp=, or a sign-in name that isn't an address.
+smtp_route() {
+  local server="${ACCOUNT_SERVER[$1]}" smtp="${ACCOUNT_SMTP[$1]}" host port=587
+  if [[ -z "$server" ]]; then printf 'smtp:[smtp.gmail.com]:587'; return; fi
+  [[ -n "$smtp" && "${ACCOUNT_ADDRESS[$1]}" == ?*@?* ]] || return 0
+  host="${smtp%:*}"
+  [[ "$smtp" == *:* ]] && port="${smtp##*:}"
+  if [[ "$port" == 465 ]]; then printf 'smtps:[%s]:465' "$host"; else printf 'smtp:[%s]:%s' "$host" "$port"; fi
+}
+
+# write_send_maps <dir>: what sending from the archive needs, from the account list (read_accounts first):
+#   transport     address -> next hop       (Postfix; root only)
+#   sasl_passwd   address -> login:password (Postfix; root only)
+#   sender_login  address -> person         (Postfix: who may send as which address)
+#   virtuser      address person            (the webmail: a new person's identities)
+#   accounts      person folder address yes|no  (Chat: which folder is which address, and whether it can send)
+write_send_maps() {
+  local dir="$1" i route
+  : > "$dir/transport"; : > "$dir/sasl_passwd"; : > "$dir/sender_login"; : > "$dir/virtuser"; : > "$dir/accounts"
+  for i in "${!ACCOUNT_PERSON[@]}"; do
+    route="$(smtp_route "$i")"
+    printf '%s %s %s %s\n' "${ACCOUNT_PERSON[$i]}" "${ACCOUNT_FOLDER[$i]}" "${ACCOUNT_ADDRESS[$i]}" \
+      "$([[ -n "$route" ]] && echo yes || echo no)" >> "$dir/accounts"
+    [[ -n "$route" ]] || continue
+    printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "$route" >> "$dir/transport"
+    printf '%s %s:%s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PASSWORD[$i]}" >> "$dir/sasl_passwd"
+    printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PERSON[$i]}" >> "$dir/sender_login"
+    printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PERSON[$i]}" >> "$dir/virtuser"
+  done
 }
 
 # The people in the list, once each.

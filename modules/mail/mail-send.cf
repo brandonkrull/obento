@@ -1,0 +1,44 @@
+# Postfix settings for sending from the archive (module mail; mail-send in compose.yml). install.sh copies this
+# next to the archive's settings; mail-send.sh installs it as main.cf with the maps install.sh writes from
+# mail-accounts. RUNBOOK "Mail archive", "Writing mail".
+compatibility_level = 3.6
+myhostname = mail-send.obento.internal
+inet_protocols = ipv4
+maillog_file = /dev/stdout
+
+# Nothing is delivered here: no local mailboxes, no mail accepted for anyone at this server.
+mydestination =
+local_transport = error:this server doesn't keep mail
+alias_maps =
+notify_classes =
+# A refusal never bounces: a bounce couldn't reach anyone (it has no account to go out through), so the mail
+# waits and is retried, and the mail sync alerts when something has waited 30 minutes, with the reason.
+soft_bounce = yes
+maximal_queue_lifetime = 2d
+bounce_queue_lifetime = 2d
+message_size_limit = 26214400
+
+# Only signed-in people may send (the archive's own passwords, checked by Dovecot; Chat signs in as
+# <person>*send), and only from their own addresses (sender_login: address -> person, from mail-accounts).
+smtpd_sasl_auth_enable = yes
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = inet:dovecot:12345
+smtpd_sasl_security_options = noanonymous
+smtpd_tls_security_level = none
+smtpd_sender_login_maps = lmdb:/etc/postfix/obento/sender_login
+smtpd_sender_restrictions = reject_sender_login_mismatch, permit_sasl_authenticated, reject
+smtpd_relay_restrictions = permit_sasl_authenticated, reject
+smtpd_recipient_restrictions = permit_sasl_authenticated, reject
+
+# Out through the sender's own provider, signed in as that account (transport and sasl_passwd, keyed by the
+# sender's address); a sender without one is refused rather than sent straight to the internet.
+default_transport = error:this address has no outgoing server in mail-accounts
+sender_dependent_default_transport_maps = lmdb:/etc/postfix/obento/transport
+smtp_sender_dependent_authentication = yes
+smtp_sasl_auth_enable = yes
+smtp_sasl_password_maps = lmdb:/etc/postfix/obento/sasl_passwd
+smtp_sasl_security_options = noanonymous
+smtp_sasl_tls_security_options = noanonymous
+# Always encrypted, with the provider's certificate checked.
+smtp_tls_security_level = secure
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt

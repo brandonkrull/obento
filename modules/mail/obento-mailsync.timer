@@ -1,9 +1,9 @@
 [Unit]
-Description=Copy new Gmail messages into the mail archive (timer, every 30 minutes)
+Description=Copy new Gmail messages into the mail archive (timer, every 5 minutes)
 
 [Timer]
-OnCalendar=*:0/30
-RandomizedDelaySec=2min
+OnCalendar=*:0/5
+RandomizedDelaySec=30s
 Persistent=true
 
 [Install]

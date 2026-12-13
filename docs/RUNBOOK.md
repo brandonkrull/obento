@@ -956,14 +956,15 @@ backup, but setting them up again takes the steps above.
 
 ## Mail archive (optional, after step 6)
 
-A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 30 minutes. It's an
+A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 5 minutes. It's an
 archive, not a move away from Gmail: everyone keeps using Gmail, and the archive keeps everything, including
 mail later deleted in Gmail. People read it in any mail app (`mail.home.example.com`, IMAP on port 993) or in
-Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything.
+Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything;
+in Roundcube they can also write and answer mail, sent from their own accounts ("Writing mail" below).
 
 How it works: **Dovecot** holds the mail on its own pool dataset (`tank/mail`: one file per message, snapshots,
 the daily B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
-account. **imapsync** copies Gmail's **All Mail** folder into it every 30 minutes (`obento-mailsync.timer`):
+account. **imapsync** copies Gmail's **All Mail** folder into it every 5 minutes (`obento-mailsync.timer`):
 messages from the last 14 days each time, every message once a week. It never deletes anything in Gmail or in
 the archive. Gmail only lets an account download about 2.5 GB a day over IMAP, so the history comes from a
 **Takeout** export (one download) and imapsync fills in what's newer; it recognises imported messages by their
@@ -1007,7 +1008,7 @@ Message-ID instead of downloading them again.
    git like `.env`), asks for a password for the person if they're new (what they sign in to the archive with,
    as `alex`; save it in Vaultwarden), creates the folder (`Gmail`; another name with `--folder`), imports the
    Takeout, runs the first sync for that account (everything newer than the Takeout; the rest is compared), and
-   prints what to enter on the person's phone. While it works, the 30-minute sync leaves that account alone.
+   prints what to enter on the person's phone. While it works, the 5-minute sync leaves that account alone.
    It stops before changing anything when it finds no Takeout; `--no-takeout` downloads the whole mailbox over
    IMAP instead (fine for a small one: Gmail allows about 2.5 GB a day). Safe to run again: an account already
    in the list isn't added twice, and an import or first sync that finished isn't repeated; an interrupted one
@@ -1035,21 +1036,39 @@ sudo obento mail add alex alex@example.net --imap mail.example.net
 The provider's help pages give the IMAP server; port 993 is assumed unless written as `server:port`, when that
 port must offer STARTTLS. `--login` gives the sign-in name when it isn't the address, and the folder is named
 after the domain (`Example`) unless `--folder` says otherwise. In `mail-accounts` this is the line
-`<person> <folder> <login> imap=<server> <password>` (the password is the rest of the line, spaces included).
+`<person> <folder> <login> imap=<server> <password>` (the password is the rest of the line, spaces included);
+add `smtp=<server>` before the password to send from it ("Writing mail").
 iCloud (`imap.mail.me.com`), Yahoo, AOL and Fastmail want an app-specific password from their account settings;
 Outlook.com and Microsoft 365 don't allow passwords for IMAP at all, so they can't be added this way. Every
 folder is copied except trash, junk and drafts, under `<folder>/` (the inbox as `<folder>/INBOX`); a message
 that moves between folders on the server is kept in both. There's no Takeout, so the first sync copies
 everything over IMAP: add the account in the morning, as it keeps the drives busy for a while.
 
+**Writing mail**: Roundcube's Compose and Reply, and Chat ("Chat" below), send through **mail-send** (Postfix
+on the server), which passes each message on to the sender's own provider, signed in as that account with the
+password from `mail-accounts`: Gmail and Google Workspace through `smtp.gmail.com`, another provider through its
+`smtp=` server. The provider keeps the sent copy (Gmail saves it in Sent) and the sync brings it back into the
+archive within 5 minutes; the archive itself still can't be changed, except the **Drafts** folder where
+Roundcube keeps unsent mail. People can send only from their own addresses in `mail-accounts`; mail-send refuses
+any other sender, and takes mail only from someone signed in with an archive password. On first sign-in
+Roundcube adds an identity per address; someone who used Roundcube before adds theirs once (Settings →
+Identities → Create, the address exactly as in `mail-accounts`). Not yet: Proton Mail accounts, providers
+without `smtp=`, and logins that aren't the address; their mail is read, not sent. A provider that doesn't keep
+mail sent this way (most do; check its Sent folder) leaves no copy in the archive. Mail apps on phones and
+computers still only read the archive: write in Roundcube or in the account's own app.
+
 **When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
 changed): make a new one, put it in `~/obento/mail-accounts` in place of the old one, `obento update`, and run
 the sync by hand to see it work (`sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail`).
-`journalctl -u obento-mailsync` shows imapsync's own explanation.
+`journalctl -u obento-mailsync` shows imapsync's own explanation. "Could not create folder ... NOPERM" came
+from Dovecot settings older than 2026-12-13, which didn't let the sync create an account's folder:
+`obento update` fixes it, and the next sync creates the folder.
 
 Mail lives in `/tank/mail/<person>/mail/<folder>/cur` (plain files, readable without Dovecot); the search index
-next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes) and
-`/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
+next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes),
+`/etc/obento/mail-sync.secret` (the sync login) and `/srv/mail/search` (Chat's read-only search login, its send login
+and each person's token, as a hash; "Chat" below). The sending passwords are in `/srv/mail/send` (from
+`mail-accounts`, root only). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
 
 ## Temporary access
@@ -1355,6 +1374,17 @@ voice notes, the large model), whether it answers and how fast; hover for what i
    read and write notes, and links the notes it mentions. Its changes show in notes as `token:chat` and can
    be undone there; everyone approved in Chat can use them, so approve only people who may see the notes.
    `--new-token` replaces a lost token.
+4. With the mail archive on ("Mail archive" above), Chat can search, read and write someone's mail too, one
+   person at a time: `sudo obento setup chat --mail alex` makes a token for alex alone and shows what to paste
+   into Open WebUI (a connection named "Alex's mail" and a private model with it, shared with alex only).
+   Chat reads the archive through a login that can only look and read: it can't change, flag or delete
+   anything, or even mark a message read. Answers link to the message in the webmail. To write, it prepares
+   the whole email, shows it, and sends it only after alex says yes, from alex's own accounts ("Writing mail"
+   above); it can't tell alex's yes from its own mistake, so read before saying yes. `--read-only` makes a
+   token that can't write. Anyone who can use that connection or model can read alex's mail and send as alex,
+   so check from another account that it isn't offered there. Running it again replaces the token; `sudo
+   obento setup chat --mail-revoke alex` cuts Chat off. The searches go to the model server like any chat;
+   the archive itself isn't copied anywhere.
 
 The model addresses are set on Open WebUI's first start; after that, change them in its Admin Panel
 (Settings, Connections). Chats, accounts and uploads are in `CHAT_DATA` (default `/srv/chat`); `backup.sh`
@@ -1405,7 +1435,7 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | Capacity ≥ 80% / pool not ONLINE | hourly check | high / urgent |
 | Drive health + latency report | Mondays 8 am | weekly |
 | Snapshots (sanoid) | hourly, kept 24h/30d/12m | — |
-| Mail archive sync (module mail) | every 30 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
+| Mail archive sync (module mail) | every 5 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | Restore test: a sample of photos, the photo database, passwords, files and mail from B2 | quarterly, the 20th of Jan/Apr/Jul/Oct at 10:30 am | report either way (email too) |

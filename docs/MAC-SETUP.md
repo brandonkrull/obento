@@ -101,8 +101,9 @@ Open **Jellyfin Media Player**, enter the server address when it asks for one, a
 
 ### Mail archive
 
-A copy of your Gmail (or Proton Mail), updated every half hour, that stays even when something is deleted
-there. It's for finding old mail, not for sending: you keep using your email as usual.
+A copy of your Gmail (or Proton Mail), updated every few minutes, that stays even when something is deleted
+there. It's for finding old mail; you keep using your email as usual. In the browser you can also write and
+answer mail from it (below).
 
 1. **Mail → Settings → Accounts → +** (or **Mail → Add Account**), choose **Other Mail Account**.
 2. Name and email: anything (for example "Mail archive" and your Gmail address). Password: your archive
@@ -113,7 +114,8 @@ there. It's for finding old mail, not for sending: you keep using your email as 
 5. Each email account is a folder in it. Search works across all of it, old messages included.
 
 Messages there can be read and flagged but not deleted or moved. In the browser, `https://mail.<your domain>`
-shows the same archive.
+shows the same archive, and there **Compose** and **Reply** send mail from your own email accounts: it goes out
+through Gmail (or your provider) as if you'd written it there, and shows in its Sent folder.
 
 ### Google Photos import
 

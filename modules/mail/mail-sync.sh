@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies new mail into the mail archive (module mail), one account at a time (Gmail, or any IMAP server). Run by
-# obento-mailsync.timer every 30 minutes; by hand:
+# obento-mailsync.timer every 5 minutes; by hand:
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail [--full]   # only that account
@@ -104,4 +104,26 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
     touch "$STATE/$key.alerted"
   fi
 done
+
+# Mail written in the webmail or Chat that the provider hasn't taken for 30 minutes (a cancelled app password,
+# the provider down): mail-send keeps trying for two days, then drops it, so say so once a day while it waits.
+if [[ -z "$ONLY" ]] && docker ps --format '{{.Names}}' | grep -qx mail-send; then
+  waiting="$(docker exec mail-send postqueue -j 2>/dev/null | python3 -c '
+import json, sys, time
+for line in sys.stdin:
+    m = json.loads(line)
+    if time.time() - m["arrival_time"] > 1800:
+        why = next((r.get("delay_reason", "") for r in m.get("recipients", [])), "")
+        print(m["sender"] + ": " + why[:160])
+' || true)"
+  if [[ -n "$waiting" ]]; then
+    warn "Mail waiting to go out: $waiting"
+    if (( $(age "$STATE/send.alerted") > DAY )); then
+      notify high "Mail not going out" "Mail written in the archive has waited over 30 minutes: $(head -1 <<< "$waiting"). Check: sudo docker logs mail-send"
+      touch "$STATE/send.alerted"
+    fi
+  else
+    rm -f "$STATE/send.alerted"
+  fi
+fi
 exit "$failed"
