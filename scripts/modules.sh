@@ -55,6 +55,7 @@ modules_check() {
     done
   done
   module_on domain && [[ -z "${APPS_DOMAIN:-}" ]] && die "Module domain needs APPS_DOMAIN in .env."
+  module_on chat && [[ -z "${MODEL_SERVER:-}" ]] && die "Module chat needs MODEL_SERVER in .env (RUNBOOK \"Model server\")."
   local dup
   dup="$(hosts_table | awk '{print $1}' | sort | uniq -d)"
   [[ -z "$dup" ]] || die "Two apps want the address '$dup': set a different HOST_... in .env."

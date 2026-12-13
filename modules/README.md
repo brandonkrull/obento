@@ -16,6 +16,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
+| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, and a Models section on the portal: one tile per model saying what it's used for, with a light for whether it answers | `domain`, `MODEL_SERVER` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 ### On a model server

@@ -188,6 +188,7 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
 | `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
 | `support` | | [RUNBOOK "Support access"](docs/RUNBOOK.md#support-access-optional), with a tailnet policy template |
+| `chat` | `domain`, a [model server](#a-model-server-models-on-a-gpu-at-home) | [RUNBOOK "Chat"](docs/RUNBOOK.md#chat-optional-with-a-model-server): Open WebUI at `chat.`, and a Models section on the portal |
 
 ### domain: your own web addresses and a portal
 
@@ -379,6 +380,7 @@ modules/                   the optional parts, one folder each (README.md: what 
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
   share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
   support/                 the support account: support.sh (obento support), session recording, tailnet policy template
+  chat/                    Open WebUI with the model server's models, and the portal's Models section
   ollama/, speech/, llm/   on a model server: Ollama, whisper.cpp built for the GPU (Dockerfile), llama.cpp
 scripts/
   obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|mail|...

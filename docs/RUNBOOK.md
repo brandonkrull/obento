@@ -1336,6 +1336,24 @@ audio go to the model server to be processed, and nothing is kept there except t
 password, so keep it on your tailnet or home network, never the internet.
 **Turning it off**: remove `MODEL_SERVER` on the home server and `obento up`; on the model server, `obento down`.
 
+## Chat (optional, with a model server)
+
+The `chat` module runs **Open WebUI** at `chat.<APPS_DOMAIN>`: a chat page for the models on the model server
+("Model server" above), with its large model and Ollama's models to pick from, talking to it (speech-to-text on
+the model server), and documents dropped into a chat searched with the same model as notes. It also adds a
+**Models** section to the portal: one tile per model, saying what it does for the family (reading photos and
+scans, search by meaning, voice notes, the large model), with a light for whether the model server answers.
+
+1. In `~/obento/.env` (with `MODEL_SERVER` set): add `chat` to `MODULES`, and `LARGE_MODEL_NAME` (the name
+   the portal shows for the large model), then `obento update && obento up`.
+2. Open `https://chat.<APPS_DOMAIN>` and create the first account: it's the admin. Family members sign up
+   there too and wait until the admin approves them (Admin Panel, Users).
+
+The model addresses are set on Open WebUI's first start; after that, change them in its Admin Panel
+(Settings, Connections). Chats, accounts and uploads are in `CHAT_DATA` (default `/srv/chat`); `backup.sh`
+copies its database consistently and sends the folder off-site. While the model server is off, Chat has no
+models: the page opens but can't answer.
+
 ## Proton Mail (optional, with the mail archive)
 
 For a family whose email moved to Proton Mail: the archive keeps copying it from Proton, the way it copies

@@ -1,0 +1,35 @@
+# Chat (module chat; see modules/README.md): Open WebUI on the home server, using the models on the model server
+# (MODEL_SERVER). Paths are relative to compose/ and settings come from the same .env.
+services:
+  open-webui:
+    container_name: open-webui
+    image: ${OBENTO_IMAGE_OPEN_WEBUI:-ghcr.io/open-webui/open-webui:latest}
+    # Open WebUI keeps these on its first start; after that, change them in its admin settings.
+    environment:
+      OLLAMA_BASE_URL: http://${MODEL_SERVER:?module chat needs MODEL_SERVER in .env (RUNBOOK "Model server")}:11434
+      # The large model (llama.cpp speaks the OpenAI API; it has no key).
+      OPENAI_API_BASE_URL: http://${MODEL_SERVER}:${CHAT_LLM_PORT:-11440}/v1
+      OPENAI_API_KEY: none
+      # Talking to it: speech-to-text on the model server.
+      AUDIO_STT_ENGINE: openai
+      AUDIO_STT_OPENAI_API_BASE_URL: http://${MODEL_SERVER}:11450/v1
+      AUDIO_STT_OPENAI_API_KEY: none
+      AUDIO_STT_MODEL: whisper-1
+      # Documents dropped into a chat are searched with the same embedding model as notes, on the model server.
+      RAG_EMBEDDING_ENGINE: ollama
+      RAG_EMBEDDING_MODEL: nomic-embed-text
+      RAG_OLLAMA_BASE_URL: http://${MODEL_SERVER}:11434
+      # The first account made is the admin; others wait until the admin approves them.
+      ENABLE_SIGNUP: "true"
+      DEFAULT_USER_ROLE: pending
+      # Sign-ins survive restarts: the key is kept with the data.
+      WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key
+      ANONYMIZED_TELEMETRY: "false"
+      SCARF_NO_ANALYTICS: "true"
+      DO_NOT_TRACK: "true"
+      TZ: ${TZ}
+    volumes:
+      - ${CHAT_DATA:-${SSD_DATA}/chat}:/app/backend/data
+    ports:
+      - "127.0.0.1:3014:8080"
+    restart: always
