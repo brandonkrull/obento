@@ -33,7 +33,7 @@ services:
       ROUNDCUBEMAIL_DEFAULT_PORT: "31143"
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: zipdownload,virtuser_file
+      ROUNDCUBEMAIL_PLUGINS: zipdownload,virtuser_file,obento_start
       ROUNDCUBEMAIL_SMTP_SERVER: mail-send
       ROUNDCUBEMAIL_SMTP_PORT: "587"
       TZ: ${TZ}
@@ -44,6 +44,9 @@ services:
       # both written by install.sh.
       - ${SSD_DATA}/mail/webmail/obento.php:/var/roundcube/config/obento.php:ro
       - ${SSD_DATA}/mail/webmail:/var/roundcube/obento:ro
+      # Opens the webmail in "Unified/All mail" (modules/mail/roundcube-start.php). A file, not a folder: the
+      # image copies its plugins into place at start, and it copies a mounted file but not a mounted folder.
+      - ${SSD_DATA}/mail/webmail/obento_start.php:/usr/src/roundcubemail/plugins/obento_start/obento_start.php:ro
     ports:
       - "127.0.0.1:8090:80"
     depends_on: [dovecot, mail-send]

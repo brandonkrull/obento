@@ -65,6 +65,12 @@ send_changed="" webmail_changed=""
 put 644 root root "$MODULE_DIR/mail-send.cf" "$SSD_DATA/mail/send-app/mail-send.cf" && send_changed=1
 put 755 root root "$MODULE_DIR/mail-send.sh" "$SSD_DATA/mail/send-app/mail-send.sh" && send_changed=1
 put 644 root root "$MODULE_DIR/roundcube.php" "$SSD_DATA/mail/webmail/obento.php" && webmail_changed=1
+# Written in place (cp keeps the file), as the webmail mounts this one file and wouldn't see a new one.
+if ! cmp -s "$MODULE_DIR/roundcube-start.php" "$SSD_DATA/mail/webmail/obento_start.php"; then
+  cp "$MODULE_DIR/roundcube-start.php" "$SSD_DATA/mail/webmail/obento_start.php"
+  chmod 644 "$SSD_DATA/mail/webmail/obento_start.php"
+  webmail_changed=1
+fi
 maps="$(mktemp -d)"
 if [[ -f /etc/obento/mail-accounts ]] \
    && ( source "$MODULE_DIR/accounts.sh"; MAIL_ACCOUNTS=/etc/obento/mail-accounts read_accounts && write_send_maps "$maps" ); then
@@ -72,6 +78,12 @@ if [[ -f /etc/obento/mail-accounts ]] \
     put 600 root root "$maps/$map" "$SSD_DATA/mail/send/$map" && send_changed=1
   done
   put 644 root root "$maps/virtuser" "$SSD_DATA/mail/webmail/virtuser" || true
+  # Each person's unified folder (dovecot.conf, namespace virtual): every folder but Drafts, all messages.
+  printf '*\n-Drafts\n-Unified/*\n  all\n' > "$maps/dovecot-virtual"
+  cut -d' ' -f1 "$maps/accounts" | sort -u | while read -r person; do
+    install -d -m 700 -o 1000 -g 1000 "$MAIL_DIR/$person" "$MAIL_DIR/$person/virtual" "$MAIL_DIR/$person/virtual/All mail"
+    put 600 1000 1000 "$maps/dovecot-virtual" "$MAIL_DIR/$person/virtual/All mail/dovecot-virtual" || true
+  done
   put 640 root 10002 "$maps/accounts" "$SSD_DATA/mail/search/accounts" || true
 else
   [[ ! -f /etc/obento/mail-accounts ]] || warn "Sending keeps its previous settings until mail-accounts is fixed (above)."

@@ -205,8 +205,8 @@ class Archive:
             if b"\\noselect" in flags.lower() or b"\\nonexistent" in flags.lower():
                 continue
             raw = name.decode("utf-8", errors="replace") if isinstance(name, bytes) else name
-            if raw.upper() == "INBOX":
-                continue                        # each account is its own folder; INBOX stays empty
+            if raw.upper() == "INBOX" or raw.startswith("Unified/"):
+                continue                        # INBOX stays empty; Unified/ repeats every account's mail
             found.append((raw, raw.split("/", 1)[0]))
         return sorted(found)
 

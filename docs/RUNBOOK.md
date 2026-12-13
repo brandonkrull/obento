@@ -1057,6 +1057,12 @@ without `smtp=`, and logins that aren't the address; their mail is read, not sen
 mail sent this way (most do; check its Sent folder) leaves no copy in the archive. Mail apps on phones and
 computers still only read the archive: write in Roundcube or in the account's own app.
 
+**All accounts in one place**: each account is its own folder and INBOX stays empty, so every person also has
+**Unified/All mail**, a virtual folder over all their accounts (nothing is copied), newest first and searchable
+across them; Roundcube opens there. `install.sh` writes its definition into each person's archive
+(`<MAIL_LOCATION>/<person>/virtual/All mail/dovecot-virtual`); mail apps see it as a folder too. There's no
+merged Gmail inbox: the archive copies All Mail, which doesn't say what was in the inbox.
+
 **Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999
 messages (a Takeout import, a first sync), so after every sync the account is queued for its indexer, which
 fills in what's missing in the background; `sudo obento setup mail` queues every account. Until it catches
