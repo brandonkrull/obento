@@ -88,6 +88,9 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   (( status == 0 )) || grep -E '^(Err [0-9]|Failure|Exiting)' "$output" | head -20 || true
   rm -f "$output"
   exec {lock}>&-
+  # Search finds new mail as Dovecot indexes it on arrival, but it skips batches over 999 messages (a first
+  # sync, a busy day); queue the account for its indexer, which only does what's missing, in the background.
+  docker exec dovecot doveadm index -q -u "$person" "$folder" "$folder/*" >/dev/null 2>&1 || true
 
   if (( status == 0 )); then
     touch "$STATE/$key.ok"

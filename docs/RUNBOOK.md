@@ -1051,11 +1051,17 @@ password from `mail-accounts`: Gmail and Google Workspace through `smtp.gmail.co
 archive within 5 minutes; the archive itself still can't be changed, except the **Drafts** folder where
 Roundcube keeps unsent mail. People can send only from their own addresses in `mail-accounts`; mail-send refuses
 any other sender, and takes mail only from someone signed in with an archive password. On first sign-in
-Roundcube adds an identity per address; someone who used Roundcube before adds theirs once (Settings →
-Identities → Create, the address exactly as in `mail-accounts`). Not yet: Proton Mail accounts, providers
+Roundcube adds an identity per address; for people who used it before, `sudo obento setup mail` adds the
+missing ones (it also runs as part of `sudo obento mail add`). Not yet: Proton Mail accounts, providers
 without `smtp=`, and logins that aren't the address; their mail is read, not sent. A provider that doesn't keep
 mail sent this way (most do; check its Sent folder) leaves no copy in the archive. Mail apps on phones and
 computers still only read the archive: write in Roundcube or in the account's own app.
+
+**Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999
+messages (a Takeout import, a first sync), so after every sync the account is queued for its indexer, which
+fills in what's missing in the background; `sudo obento setup mail` queues every account. Until it catches
+up, the first search of a big folder is slow, and Chat answers that the index is still being built.
+Listing the newest mail needs no index.
 
 **When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
 changed): make a new one, put it in `~/obento/mail-accounts` in place of the old one, `obento update`, and run

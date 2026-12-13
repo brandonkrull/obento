@@ -33,6 +33,7 @@ import os
 import re
 import secrets
 import smtplib
+import socket
 import sys
 import threading
 import time
@@ -49,6 +50,8 @@ LISTEN_PORT = int(os.environ.get("MAIL_SEARCH_PORT", "8080"))
 SMTP_HOST, _, SMTP_PORT = os.environ.get("MAIL_SEND_SMTP", "mail-send:587").partition(":")
 DRAFT_LIFETIME = 3600
 MAX_RECIPIENTS = 20
+# A search that takes longer is answered with "still indexing" rather than keeping the chat waiting.
+SEARCH_DEADLINE = int(os.environ.get("MAIL_SEARCH_DEADLINE", "25"))
 MAX_BODY = 1 << 20
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -154,6 +157,16 @@ class Archive:
         # UTF-8 in searches and folder names as they are, instead of literals and modified UTF-7.
         self.check(*self.imap.enable("UTF8=ACCEPT"), "switch to UTF-8")
 
+    interrupted = False
+
+    def interrupt(self):
+        """Cut the connection off (from another thread): the call waiting on it fails at once."""
+        self.interrupted = True
+        try:
+            self.imap.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
     def close(self):
         try:
             self.imap.logout()
@@ -215,6 +228,14 @@ class Archive:
 
 def header_text(value):
     return " ".join(str(value or "").split())
+
+
+def arrival_time(internaldate):
+    """Seconds since 1970 from an IMAP INTERNALDATE ("08-Dec-2026 10:00:00 -0800"), 0 if it can't be read."""
+    try:
+        return datetime.strptime(internaldate, "%d-%b-%Y %H:%M:%S %z").timestamp()
+    except ValueError:
+        return 0.0
 
 
 def message_date(msg):
@@ -305,9 +326,8 @@ def criteria(args):
         terms += ["SINCE", parse_day(args["since"], "since")]
     if args.get("before"):
         terms += ["BEFORE", parse_day(args["before"], "before")]
-    if not terms:
-        raise ToolError("Say what to look for: words, a sender, a recipient, a subject or dates.")
-    return " ".join(terms)
+    # Nothing to look for: the newest mail, which needs no search index and answers at once.
+    return " ".join(terms) or "ALL"
 
 
 def chosen_folders(archive, account):
@@ -321,42 +341,43 @@ def chosen_folders(archive, account):
     return wanted
 
 
+def indexing_progress(archive):
+    """What Dovecot last said about a slow search ("Searched 37% of the mailbox, ETA 4:10"), if anything."""
+    said = [x.decode(errors="replace") if isinstance(x, bytes) else str(x)
+            for x in archive.imap.untagged_responses.get("OK", [])]
+    found = [m for m in (re.search(r"Searched (\d+%)[^,]*(?:, ETA ([\d:]+))?", s) for s in said) if m]
+    if not found:
+        return ""
+    percent, eta = found[-1].groups()
+    return f" ({percent} done" + (f", about {eta} to go" if eta else "") + ")"
+
+
 def search_mail(person, args):
     limit = max(1, min(int(args.get("limit") or 10), 50))
     terms = criteria(args)
-    hits, total = [], 0
     with Archive(person) as archive:
-        for folder, account in chosen_folders(archive, args.get("account")):
-            archive.examine(folder)
-            data = archive.uid_command("SORT", "(REVERSE DATE)", "UTF-8", terms)
-            uids = data[0].split() if data and data[0] else []
-            total += len(uids)
-            if not uids:
-                continue
-            fetched = archive.uid_command(
-                "FETCH", b",".join(uids[:limit]),
-                "(INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT)] PREVIEW)")
-            for item in fetched:
-                if not isinstance(item, tuple):
-                    continue
-                head = item[0]
-                uid = re.search(rb"UID (\d+)", head)
-                if not uid:
-                    continue
-                msg = email.message_from_bytes(item[1], policy=email.policy.default)
-                preview = re.search(rb'PREVIEW "((?:[^"\\]|\\.)*)"', head)
-                hits.append({
-                    "uid": int(uid.group(1)), "folder": folder, "account": account, "msg": msg,
-                    "when": message_date(msg) or datetime.fromtimestamp(0, timezone.utc),
-                    "preview": re.sub(rb"\\(.)", rb"\1", preview.group(1)).decode("utf-8", "replace")
-                    if preview else "",
-                })
-    hits.sort(key=lambda h: h["when"], reverse=True)
+        # Dovecot builds missing parts of its search index during the search, sending progress all along, so
+        # the connection never goes quiet: cut it off after SEARCH_DEADLINE seconds and say so instead.
+        watchdog = threading.Timer(SEARCH_DEADLINE, archive.interrupt)
+        watchdog.start()
+        try:
+            hits, total = matches(archive, args, terms, limit)
+        except (imaplib.IMAP4.abort, OSError):
+            if not archive.interrupted:
+                raise ToolError("The mail archive stopped answering. Try again in a minute.")
+            if terms == "ALL":
+                raise ToolError("The archive is busy and didn't answer in time. Try again in a minute.")
+            raise ToolError("The archive is still building its search index for this mail"
+                            f"{indexing_progress(archive)}. That happens once after a big import or a first "
+                            "sync; the server carries on with it, so try again in a few minutes.")
+        finally:
+            watchdog.cancel()
+    hits.sort(key=lambda h: h["arrived"], reverse=True)
     hits = hits[:limit]
     if not hits:
         return "No messages match.", 0
-    matches = f"{total} message matches" if total == 1 else f"{total:,} messages match"
-    lines = [f"{matches}; the newest {len(hits)}:" if total > len(hits) else f"{matches}:"]
+    count = f"{total} message matches" if total == 1 else f"{total:,} messages match"
+    lines = [f"{count}; the newest {len(hits)}:" if total > len(hits) else f"{count}:"]
     for n, h in enumerate(hits, 1):
         msg = h["msg"]
         when = h["when"].strftime("%Y-%m-%d") if h["when"].year > 1970 else "no date"
@@ -372,6 +393,41 @@ def search_mail(person, args):
         if h["preview"]:
             lines.append(f"   {h['preview'][:240]}")
     return "\n".join(lines), len(hits)
+
+
+def matches(archive, args, terms, limit):
+    """The newest `limit` matches in each chosen folder, and how many match in all."""
+    hits, total = [], 0
+    for folder, account in chosen_folders(archive, args.get("account")):
+        archive.examine(folder)
+        # Newest by arrival (Gmail's received time, kept by the sync): Dovecot has it in its index, where
+        # sorting by each message's Date header opens every message the first time.
+        data = archive.uid_command("SORT", "(REVERSE ARRIVAL)", "UTF-8", terms)
+        uids = data[0].split() if data and data[0] else []
+        total += len(uids)
+        if not uids:
+            continue
+        fetched = archive.uid_command(
+            "FETCH", b",".join(uids[:limit]),
+            "(INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT)] PREVIEW)")
+        for item in fetched:
+            if not isinstance(item, tuple):
+                continue
+            head = item[0]
+            uid = re.search(rb"UID (\d+)", head)
+            arrived = re.search(rb'INTERNALDATE "([^"]+)"', head)
+            if not uid:
+                continue
+            msg = email.message_from_bytes(item[1], policy=email.policy.default)
+            preview = re.search(rb'PREVIEW "((?:[^"\\]|\\.)*)"', head)
+            hits.append({
+                "uid": int(uid.group(1)), "folder": folder, "account": account, "msg": msg,
+                "when": message_date(msg) or datetime.fromtimestamp(0, timezone.utc),
+                "arrived": arrival_time(arrived.group(1).decode()) if arrived else 0.0,
+                "preview": re.sub(rb"\\(.)", rb"\1", preview.group(1)).decode("utf-8", "replace")
+                if preview else "",
+            })
+    return hits, total
 
 
 def read_message(person, args):
@@ -556,9 +612,10 @@ WRITING = {"prepare_mail", "send_mail"}
 TOOLS = {
     "search_mail": (search_mail, {
         "description": "Search the person's email archive (every account they keep there, including mail since "
-                       "deleted in Gmail). Matches whole words in the text and headers; combine fields to narrow "
-                       "it down. Returns the newest matches first, each with an id for read_message and a link "
-                       "to open the message in the webmail.",
+                       "deleted in Gmail), newest first. With no query or other fields it lists their latest "
+                       "mail: use that for 'my last email' or 'what came in today' (with since). 'query' matches "
+                       "whole words in the text and headers, so give real words (a name, a topic), never filler "
+                       "like 'the'. Each result has an id for read_message and a link to open it in the webmail.",
         "inputSchema": {"type": "object", "properties": {
             "query": {"type": "string", "description": "Words to find anywhere in the message"},
             "from": {"type": "string", "description": "Sender's name or address (or part of it)"},

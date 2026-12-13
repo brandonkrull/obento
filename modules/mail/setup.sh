@@ -3,6 +3,7 @@
 #   the sync login's password  generated once, kept in /etc/obento/mail-sync.secret
 #   each person's password     asked for once; they sign in to the archive with it
 #   each email account's folder created in that person's archive
+#   each address as a webmail identity, for people who already use the webmail
 # Safe to re-run: it only adds what's missing.
 #
 # Usage: sudo obento setup mail                     (after 'obento up' with mail in MODULES)
@@ -119,6 +120,20 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
     log "Created folder $folder for $person (${ACCOUNT_ADDRESS[$i]})"
   fi
 done
+
+# Search: queue every account for Dovecot's indexer (in the background; it only does what's missing), so mail
+# brought in by a Takeout import or a first sync, which arrives in batches too big to index on arrival, is found.
+for i in "${!ACCOUNT_PERSON[@]}"; do
+  docker exec dovecot doveadm index -q -u "${ACCOUNT_PERSON[$i]}" "${ACCOUNT_FOLDER[$i]}" "${ACCOUNT_FOLDER[$i]}/*" \
+    >/dev/null 2>&1 || true
+done
+
+# Webmail identities: each address from mail-accounts for people who already use Roundcube (it makes them
+# itself only at someone's first sign-in). Needs the webmail running with the address list (install.sh).
+if docker ps --format '{{.Names}}' | grep -qx roundcube \
+   && docker exec roundcube test -r /var/roundcube/obento/virtuser -a -f /var/roundcube/db/sqlite.db; then
+  docker exec -i -u www-data roundcube php < "$(dirname "$0")/webmail-identities.php" | while read -r line; do log "$line"; done
+fi
 
 # 'obento mail add' carries on with the import and the first sync itself.
 [[ -n "${MAIL_SETUP_QUIET:-}" ]] \
