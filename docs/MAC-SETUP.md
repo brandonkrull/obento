@@ -101,7 +101,7 @@ Open **Jellyfin Media Player**, enter the server address when it asks for one, a
 
 ### Mail archive
 
-A copy of your Gmail (or Proton Mail), updated every half hour, that stays even when something is deleted
+A copy of your Gmail (or Proton Mail), updated every few minutes, that stays even when something is deleted
 there. It's for finding old mail, not for sending: you keep using your email as usual.
 
 1. **Mail → Settings → Accounts → +** (or **Mail → Add Account**), choose **Other Mail Account**.

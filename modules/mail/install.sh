@@ -52,7 +52,7 @@ else
   warn "No mail-accounts in $REPO_DIR: copy mail-accounts.example to mail-accounts there and fill it in (RUNBOOK \"Mail archive\")."
 fi
 
-# Every 30 minutes: new Gmail messages into the archive.
+# Every 5 minutes: new Gmail messages into the archive.
 for u in obento-mailsync.service obento-mailsync.timer; do
   install_conf 644 root "$MODULE_DIR/$u" "/etc/systemd/system/$u"
 done

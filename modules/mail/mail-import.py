@@ -5,7 +5,7 @@
 
 Copies every message into <person>'s <folder> through Dovecot (127.0.0.1:1143, as the sync login), with its
 original date, and leaves out what Gmail labelled Spam or Trash. Messages already in the folder (same
-Message-ID, or same date, sender and subject without one) are skipped, so it is safe to run again after an interruption, and the 30-minute sync later
+Message-ID, or same date, sender and subject without one) are skipped, so it is safe to run again after an interruption, and the 5-minute sync later
 recognises these messages instead of downloading them again. Gmail's labels stay in each message's
 X-Gmail-Labels header. Prints progress; nothing is deleted or changed in the .mbox.
 """

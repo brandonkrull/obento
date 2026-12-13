@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies new mail into the mail archive (module mail), one account at a time (Gmail, or any IMAP server). Run by
-# obento-mailsync.timer every 30 minutes; by hand:
+# obento-mailsync.timer every 5 minutes; by hand:
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail [--full]   # only that account

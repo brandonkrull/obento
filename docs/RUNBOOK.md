@@ -956,14 +956,14 @@ backup, but setting them up again takes the steps above.
 
 ## Mail archive (optional, after step 6)
 
-A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 30 minutes. It's an
+A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 5 minutes. It's an
 archive, not a move away from Gmail: everyone keeps using Gmail, and the archive keeps everything, including
 mail later deleted in Gmail. People read it in any mail app (`mail.home.example.com`, IMAP on port 993) or in
 Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything.
 
 How it works: **Dovecot** holds the mail on its own pool dataset (`tank/mail`: one file per message, snapshots,
 the daily B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
-account. **imapsync** copies Gmail's **All Mail** folder into it every 30 minutes (`obento-mailsync.timer`):
+account. **imapsync** copies Gmail's **All Mail** folder into it every 5 minutes (`obento-mailsync.timer`):
 messages from the last 14 days each time, every message once a week. It never deletes anything in Gmail or in
 the archive. Gmail only lets an account download about 2.5 GB a day over IMAP, so the history comes from a
 **Takeout** export (one download) and imapsync fills in what's newer; it recognises imported messages by their
@@ -1007,7 +1007,7 @@ Message-ID instead of downloading them again.
    git like `.env`), asks for a password for the person if they're new (what they sign in to the archive with,
    as `alex`; save it in Vaultwarden), creates the folder (`Gmail`; another name with `--folder`), imports the
    Takeout, runs the first sync for that account (everything newer than the Takeout; the rest is compared), and
-   prints what to enter on the person's phone. While it works, the 30-minute sync leaves that account alone.
+   prints what to enter on the person's phone. While it works, the 5-minute sync leaves that account alone.
    It stops before changing anything when it finds no Takeout; `--no-takeout` downloads the whole mailbox over
    IMAP instead (fine for a small one: Gmail allows about 2.5 GB a day). Safe to run again: an account already
    in the list isn't added twice, and an import or first sync that finished isn't repeated; an interrupted one
@@ -1416,7 +1416,7 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | Capacity ≥ 80% / pool not ONLINE | hourly check | high / urgent |
 | Drive health + latency report | Mondays 8 am | weekly |
 | Snapshots (sanoid) | hourly, kept 24h/30d/12m | — |
-| Mail archive sync (module mail) | every 30 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
+| Mail archive sync (module mail) | every 5 minutes (the weekly full check starts 9 am–10 pm) | when an account hasn't synced for a day |
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | Restore test: a sample of photos, the photo database, passwords, files and mail from B2 | quarterly, the 20th of Jan/Apr/Jul/Oct at 10:30 am | report either way (email too) |

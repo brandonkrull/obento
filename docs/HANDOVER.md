@@ -58,7 +58,7 @@ those.
 ## 2. What runs by itself, and what needs a person
 
 **By itself:**
-- **Backups:** phones back up their photos to Immich, the mail archive copies new mail every 30 minutes, and the
+- **Backups:** phones back up their photos to Immich, the mail archive copies new mail every 5 minutes, and the
   drives keep hourly and daily snapshots. Everything is copied to Backblaze every day at 1:30 pm.
 - **Checks:** the backup is read back once a month, and the drives are tested on a schedule.
 - **System updates:** the system installs its own security updates.

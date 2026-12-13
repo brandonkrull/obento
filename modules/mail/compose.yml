@@ -2,7 +2,7 @@
 # module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
 services:
   # ---------------------------------------------------------------- Mail archive (optional)
-  # A copy of each Gmail account, kept current by obento-mailsync.timer (imapsync, every 30 minutes) and read
+  # A copy of each Gmail account, kept current by obento-mailsync.timer (imapsync, every 5 minutes) and read
   # with any mail app at mail.<APPS_DOMAIN> (IMAP on 993 through Traefik) or in Roundcube at the same address.
   # Read-only for people: deleting in Gmail or in a mail app never removes anything here. RUNBOOK "Mail archive".
   dovecot:

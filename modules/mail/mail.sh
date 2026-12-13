@@ -30,7 +30,7 @@ add: puts an email account into <person>'s mail archive (they sign in to the arc
   --login <name>     not Gmail: the sign-in name, when it isn't the address
   --mbox <file>      the Takeout .mbox to import, when it's somewhere else
   --no-takeout       Gmail without a Takeout: the first sync downloads everything (Gmail allows ~2.5 GB a day)
-  --no-sync          stop after the import; the 30-minute sync takes it from there
+  --no-sync          stop after the import; the 5-minute sync takes it from there
 
 The password is asked for without showing it, or read from the first line of input when piped.
 EOF
@@ -223,7 +223,7 @@ add_account() {
     unset PASSWORD
   fi
 
-  # Hold the account's sync lock from here: the 30-minute sync leaves the account alone until the import and
+  # Hold the account's sync lock from here: the 5-minute sync leaves the account alone until the import and
   # the first sync below are done, instead of downloading what the Takeout is about to bring in.
   local lock
   exec {lock}>"$MAIL_SYNC_STATE/$key.lock"
@@ -248,9 +248,9 @@ add_account() {
   fi
 
   if [[ -n "$no_sync" ]]; then
-    log "Skipping the first sync (--no-sync): the 30-minute sync does it (in the daytime)."
+    log "Skipping the first sync (--no-sync): the 5-minute sync does it (in the daytime)."
   elif [[ -f "$MAIL_SYNC_STATE/$key.full" ]]; then
-    log "$person/$folder has had its first full sync; the 30-minute sync keeps it current."
+    log "$person/$folder has had its first full sync; the 5-minute sync keeps it current."
   else
     log "First sync of $login (compares every message; without a Takeout this downloads everything and takes a while)"
     MAIL_SYNC_LOCKED="$key" "$MODULE_DIR/mail-sync.sh" --account "$person/$folder" --full
