@@ -43,3 +43,33 @@ services:
       - "127.0.0.1:8090:80"
     depends_on: [dovecot]
     restart: always
+
+  # Mail search for Chat (module chat): Chat searches and reads one person's archive with that person's own
+  # token ('sudo obento setup chat --mail <person>'), signing in to Dovecot through the search login, which can
+  # only look and read. modules/mail/mail-search.py, copied next to the archive's settings by install.sh (which
+  # restarts it when the file changes). Only Chat reaches it, on Docker's network; no published port.
+  mail-search:
+    container_name: mail-search
+    image: ${OBENTO_IMAGE_MAIL_SEARCH:-python:3.13-alpine}
+    command: ["python", "-I", "/app/mail-search.py"]
+    user: "10002:10002"
+    env_file:
+      - path: ../generated/mail-search.env   # MAIL_WEB_URL, written by install.sh from the address
+        required: false
+    environment:
+      MAIL_SEARCH_IMAP: dovecot:31143
+      MAIL_SEARCH_CONFIG: /config
+      TZ: ${TZ}
+    volumes:
+      - ${SSD_DATA}/mail/search-app:/app:ro
+      # The search login's password and the tokens' hashes, written by 'sudo obento setup chat --mail'.
+      - ${SSD_DATA}/mail/search:/config:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      start_period: 10s
+      timeout: 5s
+    depends_on: [dovecot]
+    restart: always

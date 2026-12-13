@@ -7,6 +7,11 @@
 #
 # Usage: sudo obento setup mail                     (after 'obento up' with mail in MODULES)
 #        sudo obento setup mail --password <person>  (choose a new password for someone)
+#
+# For Chat's mail search ('sudo obento setup chat --mail <person>' runs these; RUNBOOK "Chat"):
+#        setup.sh --search-token <person>   makes the search login if needed and a new token for <person>
+#                                           (replacing their old one), printed on its own on stdout
+#        setup.sh --search-revoke <person>  removes <person>'s token
 source "$(dirname "$0")/../../scripts/lib.sh"
 source "$(dirname "$0")/../../scripts/modules.sh"
 source "$(dirname "$0")/accounts.sh"
@@ -15,10 +20,13 @@ load_env
 
 module_on mail || die "Add mail to MODULES in .env first, then 'obento update && obento up' (RUNBOOK)."
 AUTH="$SSD_DATA/mail/auth"
-RESET=""
-if [[ "${1:-}" == --password ]]; then
-  RESET="${2:?Usage: sudo obento setup mail --password <person>}"
-fi
+SEARCH="$SSD_DATA/mail/search"
+RESET="" TOKEN_FOR="" REVOKE=""
+case "${1:-}" in
+  --password)      RESET="${2:?Usage: sudo obento setup mail --password <person>}" ;;
+  --search-token)  TOKEN_FOR="${2:?Usage: setup.sh --search-token <person>}" ;;
+  --search-revoke) REVOKE="${2:?Usage: setup.sh --search-revoke <person>}" ;;
+esac
 read_accounts
 docker ps --format '{{.Names}}' | grep -qx dovecot || die "Dovecot isn't running: 'obento up' first."
 
@@ -40,6 +48,36 @@ set_hash() {
   install -m 640 -o root -g 1000 "$tmp" "$1"
   rm -f "$tmp"
 }
+
+# Chat's mail search: one token per person, kept only as a hash; whoever holds it reads that person's archive.
+if [[ -n "$TOKEN_FOR$REVOKE" ]]; then
+  person="$TOKEN_FOR$REVOKE"
+  install -d -m 750 -o root -g 10002 "$SEARCH"
+  [[ -f "$SEARCH/tokens" ]] || install -m 640 -o root -g 10002 /dev/null "$SEARCH/tokens"
+  tmp="$(mktemp)"
+  grep -v "^$person " "$SEARCH/tokens" > "$tmp" || true
+  if [[ -n "$REVOKE" ]]; then
+    install -m 640 -o root -g 10002 "$tmp" "$SEARCH/tokens"
+    rm -f "$tmp"
+    log "Removed $person's mail search token: Chat can't read their mail any more."
+    exit 0
+  fi
+  account_people | grep -qx "$person" || { rm -f "$tmp"; die "'$person' isn't a person in mail-accounts."; }
+  grep -q "^$person:" "$AUTH/users" \
+    || { rm -f "$tmp"; die "$person has no archive sign-in yet: run 'sudo obento setup mail' first."; }
+  # The search login (person*search): read-only in dovecot.conf; a random password only mail-search knows.
+  if [[ ! -s "$SEARCH/secret" ]] || ! grep -q '^search:' "$AUTH/masters"; then
+    install -m 640 -o root -g 10002 /dev/null "$SEARCH/secret"
+    openssl rand -base64 32 | tr -d '\n' > "$SEARCH/secret"
+    set_hash "$AUTH/masters" search "$(hash_line search "$(cat "$SEARCH/secret")")"
+  fi
+  token="$(openssl rand -hex 32)"
+  printf '%s %s\n' "$person" "$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)" >> "$tmp"
+  install -m 640 -o root -g 10002 "$tmp" "$SEARCH/tokens"
+  rm -f "$tmp"
+  printf '%s\n' "$token"
+  exit 0
+fi
 
 # The sync login (person*sync): a random password nobody needs to know.
 if [[ ! -s "$MAIL_SYNC_SECRET" ]] || ! grep -q '^sync:' "$AUTH/masters"; then

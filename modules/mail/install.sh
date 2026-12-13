@@ -27,6 +27,24 @@ for f in users masters; do
 done
 install -d -m 755 -o 33 -g 33 "$SSD_DATA/roundcube"
 
+# Chat's mail search (mail-search in compose.yml): its program, restarted when it changes, and its settings,
+# readable by its user (10002) only. 'sudo obento setup chat --mail <person>' fills in the login and tokens.
+install -d -m 755 "$SSD_DATA/mail/search-app"
+if ! cmp -s "$MODULE_DIR/mail-search.py" "$SSD_DATA/mail/search-app/mail-search.py"; then
+  install -m 644 "$MODULE_DIR/mail-search.py" "$SSD_DATA/mail/search-app/mail-search.py"
+  if docker ps --format '{{.Names}}' | grep -qx mail-search; then
+    docker restart mail-search >/dev/null
+    log "Restarted mail-search (program changed)"
+  fi
+fi
+install -d -m 750 -o root -g 10002 "$SSD_DATA/mail/search"
+[[ -f "$SSD_DATA/mail/search/tokens" ]] || install -m 640 -o root -g 10002 /dev/null "$SSD_DATA/mail/search/tokens"
+install -d -m 755 /opt/obento/generated
+search_env="$(mktemp)"
+printf 'MAIL_WEB_URL=https://%s.%s\n' "$(host_name mail)" "$APPS_DOMAIN" > "$search_env"
+install_conf 644 root "$search_env" /opt/obento/generated/mail-search.env
+rm -f "$search_env"
+
 # Which Gmail accounts go where, with their app passwords: ~/obento/mail-accounts (not in git), root only here.
 if [[ -f "$REPO_DIR/mail-accounts" ]]; then
   install -m 600 "$REPO_DIR/mail-accounts" /etc/obento/mail-accounts

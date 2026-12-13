@@ -1045,11 +1045,14 @@ everything over IMAP: add the account in the morning, as it keeps the drives bus
 **When an alert says an account isn't syncing**: usually the app password was cancelled (the Google password
 changed): make a new one, put it in `~/obento/mail-accounts` in place of the old one, `obento update`, and run
 the sync by hand to see it work (`sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail`).
-`journalctl -u obento-mailsync` shows imapsync's own explanation.
+`journalctl -u obento-mailsync` shows imapsync's own explanation. "Could not create folder ... NOPERM" came
+from Dovecot settings older than 2026-12-13, which didn't let the sync create an account's folder:
+`obento update` fixes it, and the next sync creates the folder.
 
 Mail lives in `/tank/mail/<person>/mail/<folder>/cur` (plain files, readable without Dovecot); the search index
-next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes) and
-`/etc/obento/mail-sync.secret` (the sync login). Turning the module off stops the apps; the timer then does
+next to it is rebuilt if lost, so the backup leaves it out. Passwords: `/srv/mail/auth` (hashes),
+`/etc/obento/mail-sync.secret` (the sync login) and `/srv/mail/search` (Chat's read-only search login and each
+person's token, as a hash; "Chat" below). Turning the module off stops the apps; the timer then does
 nothing, and the mail stays.
 
 ## Temporary access
@@ -1355,6 +1358,14 @@ voice notes, the large model), whether it answers and how fast; hover for what i
    read and write notes, and links the notes it mentions. Its changes show in notes as `token:chat` and can
    be undone there; everyone approved in Chat can use them, so approve only people who may see the notes.
    `--new-token` replaces a lost token.
+4. With the mail archive on ("Mail archive" above), Chat can search and read someone's mail too, one person at a
+   time: `sudo obento setup chat --mail alex` makes a token that reads only alex's archive and shows what to
+   paste into Open WebUI (a connection named "Alex's mail" and a private model with it, shared with alex only).
+   Chat signs in to the archive through a login that can only look and read: it can't change, flag or delete
+   anything, or even mark a message read. Answers link to the message in the webmail. Anyone who can use that
+   connection or model can read alex's mail, so check from another account that it isn't offered there.
+   Running it again replaces the token; `sudo obento setup chat --mail-revoke alex` cuts Chat off. The
+   searches go to the model server like any chat; the archive itself isn't copied anywhere.
 
 The model addresses are set on Open WebUI's first start; after that, change them in its Admin Panel
 (Settings, Connections). Chats, accounts and uploads are in `CHAT_DATA` (default `/srv/chat`); `backup.sh`
