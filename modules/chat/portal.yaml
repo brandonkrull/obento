@@ -1,5 +1,6 @@
-# Chat and the Models section on the portal (domain module). Each model's tile says what it's used for; its light
-# shows whether the model server answers (checked from this server).
+# Chat and the portal's Models strip (domain module). The Models tiles are hidden: custom.js draws them as a thin
+# strip under the top row, with what each is used for (the description) and whether it answers (siteMonitor,
+# checked from this server). A tile's href makes its item a link.
 - Family:
     - Chat:
         icon: mdi-chat-processing-outline

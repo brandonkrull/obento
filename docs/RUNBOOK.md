@@ -1341,8 +1341,8 @@ password, so keep it on your tailnet or home network, never the internet.
 The `chat` module runs **Open WebUI** at `chat.<APPS_DOMAIN>`: a chat page for the models on the model server
 ("Model server" above), with its large model and Ollama's models to pick from, talking to it (speech-to-text on
 the model server), and documents dropped into a chat searched with the same model as notes. It also adds a
-**Models** section to the portal: one tile per model, saying what it does for the family (reading photos and
-scans, search by meaning, voice notes, the large model), with a light for whether the model server answers.
+**Models** strip to the portal, under the top row: each model (reading photos and scans, search by meaning,
+voice notes, the large model), whether it answers and how fast; hover for what it does for the family.
 
 1. In `~/obento/.env` (with `MODEL_SERVER` set): add `chat` to `MODULES`, and `LARGE_MODEL_NAME` (the name
    the portal shows for the large model), then `obento update && obento up`.

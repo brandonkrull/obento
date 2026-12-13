@@ -190,3 +190,76 @@ li.service[data-name="Drives"] {
 #footer * {
   color: rgba(var(--portal-fg-rgb), 0.6) !important;
 }
+
+/* Models (module chat): the thin strip under the top row that custom.js draws from the hidden Models tiles. */
+#model-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin: 0 2rem 0.5rem;
+  padding: 6px 0;
+  border-top: 1px solid rgba(var(--portal-fg-rgb), 0.12);
+  font-size: 12px;
+}
+
+.model-strip-label {
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.model-strip-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--portal-fg) !important;
+  text-decoration: none;
+}
+
+.model-strip-icon {
+  width: 18px !important;
+  height: 18px !important;
+  flex: none;
+}
+
+div.model-strip-icon {
+  background: var(--portal-fg) !important;
+}
+
+img.model-strip-icon {
+  filter: grayscale(1) contrast(1.1);
+}
+
+.model-strip-text {
+  line-height: 1.25;
+}
+
+.model-strip-state {
+  color: rgba(var(--portal-fg-rgb), 0.6);
+}
+
+.model-strip-item.is-up .model-strip-state::before,
+.model-strip-item.is-down .model-strip-state::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: rgb(16, 185, 129);
+}
+
+.model-strip-item.is-down .model-strip-state::before {
+  background: rgb(239, 68, 68);
+}
+
+a.model-strip-item:hover .model-strip-name {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  #model-strip {
+    margin: 0 1rem 0.5rem;
+  }
+}

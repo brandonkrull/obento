@@ -94,3 +94,86 @@
   // The page redraws its widgets now and then; put the gauges back if they went missing.
   setInterval(render, 2000);
 })();
+
+// Models (module chat): a thin strip under the top row, one item per model with whether it answers and how fast,
+// like the gauges above it. The Models tiles in services.yaml (modules/chat/portal.yaml) are its source and are
+// hidden: their names, icons, descriptions and checks; the status comes from Homepage's own site monitor. An item
+// with a link (the large model, to Chat) opens it.
+(() => {
+  const EVERY = 30000;
+  const status = new Map();
+
+  const group = () =>
+    [...document.querySelectorAll(".services-group")].find(
+      (g) => g.querySelector(".service-group-name")?.textContent.trim() === "Models",
+    );
+
+  const tiles = (g) =>
+    [...g.querySelectorAll("li.service")].map((li) => ({
+      name: li.dataset.name,
+      description: li.querySelector(".service-description")?.textContent ?? "",
+      icon: li.querySelector(".service-icon > div, .service-icon img"),
+      href: li.querySelector("a[href]")?.getAttribute("href"),
+    }));
+
+  const render = () => {
+    const g = group();
+    const top = document.querySelector("#information-widgets");
+    if (!g || !top) return;
+    g.style.display = "none";
+    let strip = document.querySelector("#model-strip");
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.id = "model-strip";
+      strip.setAttribute("aria-label", "Models");
+      top.after(strip);
+    }
+    const items = tiles(g);
+    strip.replaceChildren(
+      Object.assign(document.createElement("div"), { className: "model-strip-label", textContent: "Models" }),
+      ...items.map((t) => {
+        const s = status.get(t.name);
+        const up = s && s.status >= 200 && s.status < 400;
+        const state = !s ? "…" : up ? `up · ${Math.round(s.latency)} ms` : "down";
+        const item = document.createElement(t.href ? "a" : "div");
+        if (t.href) item.href = t.href;
+        item.className = `model-strip-item ${!s ? "" : up ? "is-up" : "is-down"}`;
+        item.title = `${t.name}: ${t.description}. ${!s ? "Checking…" : up ? `Answering in ${Math.round(s.latency)} ms.` : "Not answering."}`;
+        if (t.icon) {
+          const icon = t.icon.cloneNode(true);
+          icon.classList.add("model-strip-icon");
+          item.append(icon);
+        }
+        const text = document.createElement("div");
+        text.className = "model-strip-text";
+        text.append(
+          Object.assign(document.createElement("div"), { className: "model-strip-name", textContent: t.name }),
+          Object.assign(document.createElement("div"), { className: "model-strip-state", textContent: state }),
+        );
+        item.append(text);
+        return item;
+      }),
+    );
+  };
+
+  const refresh = async () => {
+    const g = group();
+    if (!g) return;
+    await Promise.all(
+      tiles(g).map(async (t) => {
+        try {
+          const res = await fetch(`/api/siteMonitor?groupName=Models&serviceName=${encodeURIComponent(t.name)}`);
+          status.set(t.name, res.ok ? await res.json() : { status: 0 });
+        } catch {
+          status.set(t.name, { status: 0 });
+        }
+      }),
+    );
+    render();
+  };
+
+  refresh();
+  setInterval(refresh, EVERY);
+  // The page redraws now and then; put the strip back and keep the tiles hidden.
+  setInterval(render, 2000);
+})();
