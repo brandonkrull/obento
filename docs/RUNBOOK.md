@@ -1328,6 +1328,8 @@ needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia`
 3. On the home server, in `~/obento/.env`: `MODEL_SERVER=<the model server's Tailscale IP>` (and
    `PI_URL=http://<that IP>:11440/v1` for pi), remove `NOTES_OCR_URL` if it's set, then
    `obento update && obento up`. `sudo obento check` shows "Model server" as ok, or as a warning while it's off.
+   Notes then also has a small model there (`gemma4:e4b`) read settled notes and suggest tags, to-dos and due
+   dates, which you accept or reject in notes like the gardener's other suggestions.
 
 **Updating**: `obento update && obento up` on the model server (pulls this clone, rebuilds what changed);
 `obento upgrade` downloads newer images (Ollama, llama.cpp).
