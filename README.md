@@ -188,6 +188,7 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `shell` | | Adds one line to the end of each account's `~/.bashrc`; open a new terminal to see it |
 | `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
 | `support` | | [RUNBOOK "Support access"](docs/RUNBOOK.md#support-access-optional), with a tailnet policy template |
+| `chat` | `domain`, a [model server](#a-model-server-models-on-a-gpu-at-home) | [RUNBOOK "Chat"](docs/RUNBOOK.md#chat-optional-with-a-model-server): Open WebUI at `chat.`, and a Models section on the portal |
 
 ### domain: your own web addresses and a portal
 
@@ -345,6 +346,15 @@ Looking after more than one server: update one first, then pin the others to exa
 Drive replacement, restore tests and manual kernel updates are in the
 [runbook's operations sections](docs/RUNBOOK.md#quarterly-restore-test).
 
+### A model server: models on a GPU at home
+
+If there's another machine at home with an Nvidia GPU, obento can run models on it for the home server: reading
+the text in photos and scans attached to notes, search by meaning and voice notes for notes (faster than on the
+server's processor), and a large model for pi. On that machine it's a lighter install, run as you with Docker
+only (`OBENTO_ROLE=models`, settings from `models.env.example`, modules `ollama`, `speech`, `llm`); the home
+server needs one setting, `MODEL_SERVER`, and uses its own models again whenever that machine is off.
+[RUNBOOK: Model server](docs/RUNBOOK.md#model-server-optional).
+
 ## Repository layout
 
 ```
@@ -353,6 +363,7 @@ CONTRIBUTING.md, LICENSE   how to contribute; MIT
 install.sh                 bootstrap (idempotent; doesn't touch the hard drives)
 .env.example               every setting and secret; copy to .env
 mail-accounts.example      email accounts for the mail archive; copy to mail-accounts
+models.env.example         settings for a model server (a GPU machine running models for the home server); copy to .env there
 migration-report.example.toml  where each person's exports and home copies are, and the family's decisions,
                            for the verification report; copy to migration-report.toml
 compose/docker-compose.yml the core apps
@@ -369,9 +380,12 @@ modules/                   the optional parts, one folder each (README.md: what 
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
   share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
   support/                 the support account: support.sh (obento support), session recording, tailnet policy template
+  chat/                    Open WebUI with the model server's models, and the portal's Models section
+  ollama/, speech/, llm/   on a model server: Ollama, whisper.cpp built for the GPU (Dockerfile), llama.cpp
 scripts/
   obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|mail|...
   check.sh                 obento check: read-only health checks, one pass/fail line each
+  models.sh                obento on a model server (OBENTO_ROLE=models): compose as you, from the clone
   takeout.sh               obento takeout: fetch a Takeout from a cloud drive, waiting and resuming; test zips
   drive.sh                 obento drive: connect a Google Drive read-only; upload a folder into OpenCloud, checked
   access.sh                obento access: the list of temporary access opened for a migration, and closing it

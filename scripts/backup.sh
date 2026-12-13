@@ -4,7 +4,7 @@
 #   sudo scripts/backup.sh            # run a backup now
 #   sudo scripts/backup.sh --verify   # deep check: read 5% of the repo's data back from B2
 #
-# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, notes, the
+# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, notes, chat, the
 # settings (/etc/obento) and the repo clone. Thumbnails/transcodes and the mail search index are skipped (they're
 # rebuilt).
 set -euo pipefail
@@ -58,6 +58,18 @@ if docker ps --format '{{.Names}}' | grep -qx nori; then
     PATHS+=("$NOTES_DIR/backups" "$NOTES_DIR/recordings" "$NOTES_DIR/attachments")
   else
     notify high "Notes not backed up" "nori couldn't make a copy of its database; the rest of the backup ran (obento logs nori)"
+  fi
+fi
+# Chat (module chat): Open WebUI's folder (uploads, its search index) with a consistent copy of its database
+# (chats and accounts) next to the live file, which can be mid-write. Two days of copies stay on the server.
+if docker ps --format '{{.Names}}' | grep -qx open-webui; then
+  CHAT_DIR="${CHAT_DATA:-$SSD_DATA/chat}"
+  find "$CHAT_DIR/backups" -name 'webui-*.db' -mtime +1 -delete 2>/dev/null || true
+  if docker exec open-webui python3 -c "import os, sqlite3, sys; os.makedirs('/app/backend/data/backups', exist_ok=True); sqlite3.connect('/app/backend/data/webui.db').backup(sqlite3.connect(sys.argv[1]))" \
+       "/app/backend/data/backups/webui-$(date +%F-%H%M).db"; then
+    PATHS+=("$CHAT_DIR")
+  else
+    notify high "Chat not backed up" "Open WebUI's database couldn't be copied; the rest of the backup ran (obento logs open-webui)"
   fi
 fi
 EXISTING=(); for p in "${PATHS[@]}"; do [[ -e "$p" ]] && EXISTING+=("$p"); done

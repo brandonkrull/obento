@@ -48,6 +48,9 @@ services:
       PORT: "3010"
       HOMEPAGE_ALLOWED_HOSTS: ${APPS_DOMAIN:-}
       HOMEPAGE_VAR_DOMAIN: ${APPS_DOMAIN:-}
+      # The portal's Models section (module chat): where the model server is, and the large model's name.
+      HOMEPAGE_VAR_MODEL_SERVER: ${MODEL_SERVER:-}
+      HOMEPAGE_VAR_LARGE_MODEL: ${LARGE_MODEL_NAME:-the model server's large model}
     volumes:
       - ${SSD_DATA}/portal:/app/config
     restart: always

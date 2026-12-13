@@ -3,6 +3,9 @@
 # Safe to re-run. Does NOT touch the hard drives (see scripts/burnin.sh and scripts/create-pool.sh).
 set -euo pipefail
 source "$(dirname "$0")/scripts/lib.sh"
+if grep -Eqs "^OBENTO_ROLE=[\"']?models[\"']?$" "$REPO_DIR/.env"; then
+  die "This is a model server (OBENTO_ROLE=models): it doesn't use install.sh. Run 'obento up' as yourself (RUNBOOK \"Model server\")."
+fi
 require_root
 
 [[ -f "$REPO_DIR/.env" ]] || die "Copy .env.example to .env and fill it in first."

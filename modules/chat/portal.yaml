@@ -1,0 +1,26 @@
+# Chat and the Models section on the portal (domain module). Each model's tile says what it's used for; its light
+# shows whether the model server answers (checked from this server).
+- Family:
+    - Chat:
+        icon: mdi-chat-processing-outline
+        href: https://@chat@.{{HOMEPAGE_VAR_DOMAIN}}
+        description: Open WebUI, with the models at home
+        siteMonitor: http://127.0.0.1:3014/health
+- Models:
+    - Reading photos and scans:
+        icon: mdi-text-recognition
+        description: OCRia-1 · text in attached photos, scans
+        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
+    - Search by meaning:
+        icon: mdi-magnify-expand
+        description: nomic-embed-text · finds notes by meaning
+        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
+    - Voice notes:
+        icon: mdi-microphone-message
+        description: Whisper large-v3-turbo · voice notes, Chat
+        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11450/
+    - Large model:
+        icon: mdi-brain
+        href: https://@chat@.{{HOMEPAGE_VAR_DOMAIN}}
+        description: "{{HOMEPAGE_VAR_LARGE_MODEL}} · Chat and pi"
+        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11440/health

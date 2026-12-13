@@ -16,7 +16,23 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
+| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, and a Models section on the portal: one tile per model saying what it's used for, with a light for whether it answers | `domain`, `MODEL_SERVER` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
+
+### On a model server
+
+A model server is another machine at home with an Nvidia GPU that runs models for the home server
+(`OBENTO_ROLE=models` in its `.env`; RUNBOOK "Model server"). obento runs there from the clone, as its owner, with
+Docker Compose only. These modules are for that machine, and the home server refuses them (and the other way round):
+
+| Module | What it adds | Needs |
+|---|---|---|
+| `ollama` | Ollama on the GPU (port 11434): reading attached photos and scans, search by meaning (the same model as the home server's, so either answers), small models; `obento setup ollama` downloads `OLLAMA_MODELS` | |
+| `speech` | Speech-to-text for voice notes (port 11450): whisper.cpp built on the machine for its GPU (`SPEECH_CUDA_ARCH`) | |
+| `llm` | A large model with llama.cpp's server (port 11440), for pi and agents | `LLM_MODELS_DIR`, `LLM_ARGS` |
+
+The home server uses them through one setting, `MODEL_SERVER`. Search by meaning and voice notes fall back to the
+home server's own models while the model server is off.
 
 Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`, `ups` and `pi`, plus `domain` and
 `downloads` if the old `COMPOSE_PROFILES` setting names them.
@@ -42,7 +58,7 @@ Everything is optional except `module.conf`.
 
 | File | What it is | Used by |
 |---|---|---|
-| `module.conf` | `DESCRIPTION`, `NEEDS` (other modules), `HOSTS` (`<name>:<app>:<localhost port>`; `@` is `APPS_DOMAIN` itself), `TCP_HOSTS` (`<name>:<app>:<Traefik entrypoint>:<localhost port>` for addresses that aren't web pages, with TLS added by Traefik; the entrypoint is in `modules/domain/compose.yml`), `SERVE` (Tailscale serve `<https port>:<local port>` without `domain`), `PORTAL_LAYOUT` (`<group>:<columns>` for a new portal group) | `scripts/modules.sh` |
+| `module.conf` | `DESCRIPTION`, `ROLE` (`models` for a model server's module; home server otherwise), `CHECK` (`<app>:<url>` a model server's `obento check` asks), `NEEDS` (other modules), `HOSTS` (`<name>:<app>:<localhost port>`; `@` is `APPS_DOMAIN` itself), `TCP_HOSTS` (`<name>:<app>:<Traefik entrypoint>:<localhost port>` for addresses that aren't web pages, with TLS added by Traefik; the entrypoint is in `modules/domain/compose.yml`), `SERVE` (Tailscale serve `<https port>:<local port>` without `domain`), `PORTAL_LAYOUT` (`<group>:<columns>` for a new portal group) | `scripts/modules.sh` |
 | `compose.yml` | The module's apps. Added after `compose/docker-compose.yml`, so paths are relative to `compose/` and `${...}` settings come from the same `.env`. Write each image as `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}` (service name in capitals, `-` as `_`), so `compose/versions.env` can pin it | `obento` |
 | `Dockerfile` | An app built on the server instead of downloaded (`build:` in `compose.yml`, with `pull_policy: never` so `obento upgrade` never fetches an image of that name) | `obento up` |
 | `install.sh` | Server setup for the module (folders, config files, system services), sourced by `install.sh` with its helpers (`install_conf`, `restart_if_stale`, `log`, `warn`, `host_name`, `module_on`); `MODULE_DIR` is the installed copy of the folder | `install.sh` |
