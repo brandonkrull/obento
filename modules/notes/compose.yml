@@ -28,6 +28,10 @@ services:
       # pages that hold text are read either way. Files wait while that machine is off.
       NORI_OCR_URL: ${NOTES_OCR_URL:-${MODEL_SERVER:+http://${MODEL_SERVER}:11434}}
       NORI_OCR_MODEL: ${NOTES_OCR_MODEL:-llamaindex/ocria-1}
+      # Tags, to-dos and due dates suggested by a small model on the model server (the gardener), within its
+      # daily limit. Without a model server, nothing reads notes for them.
+      NORI_TAG_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11434}
+      NORI_TAG_MODEL: ${NOTES_TAG_MODEL:-gemma4:e4b}
       TZ: ${TZ}
     volumes:
       - ${NOTES_DATA:-${SSD_DATA}/notes}:/data

@@ -16,6 +16,10 @@
         icon: mdi-magnify-expand
         description: nomic-embed-text · finds notes by meaning
         siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
+    - Tags and to-dos:
+        icon: mdi-tag-text-outline
+        description: Gemma 4 E4B · suggests tags, to-dos, due dates
+        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
     - Voice notes:
         icon: mdi-microphone-message
         description: Whisper large-v3-turbo · voice notes, Chat
