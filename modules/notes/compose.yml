@@ -20,6 +20,8 @@ services:
       NORI_EMBED_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11434/v1,}http://notes-ollama:11434/v1
       NORI_EMBED_MODEL: nomic-embed-text
       NORI_EMBED_MIN_SIMILARITY: ${NOTES_MIN_SIMILARITY:-0.5}
+      # Chat (module chat) calls nori here on Docker's network, with its own token ('sudo obento setup chat').
+      NORI_ALLOWED_HOSTS: nori:7171
       NORI_SPEECH_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11450/v1,}http://notes-whisper:8080/v1
       # Reading text in attached photos and scanned pages: an Ollama server with a vision model, the model
       # server's (MODEL_SERVER) or another (NOTES_OCR_URL). Without either, photos are kept without text; PDF

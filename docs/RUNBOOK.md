@@ -1348,6 +1348,11 @@ voice notes, the large model), whether it answers and how fast; hover for what i
    the portal shows for the large model), then `obento update && obento up`.
 2. Open `https://chat.<APPS_DOMAIN>` and create the first account: it's the admin. Family members sign up
    there too and wait until the admin approves them (Admin Panel, Users).
+3. With notes on, connect Chat to them: `sudo obento setup chat` makes nori's token for Chat and shows what
+   to paste into Open WebUI once (External Tools, then the nori tool on a model). Chat can then search,
+   read and write notes, and links the notes it mentions. Its changes show in notes as `token:chat` and can
+   be undone there; everyone approved in Chat can use them, so approve only people who may see the notes.
+   `--new-token` replaces a lost token.
 
 The model addresses are set on Open WebUI's first start; after that, change them in its Admin Panel
 (Settings, Connections). Chats, accounts and uploads are in `CHAT_DATA` (default `/srv/chat`); `backup.sh`
