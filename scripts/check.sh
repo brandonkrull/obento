@@ -331,6 +331,25 @@ check_ups() {
   esac
 }
 
+# The model server (MODEL_SERVER; RUNBOOK "Model server"): the models the home server uses answer there. A
+# warning, not a failure: notes uses its own models meanwhile, and only photo reading (it waits) and pi (no
+# model) go without.
+check_model_server() {
+  [[ -n "${MODEL_SERVER:-}" ]] || return 0
+  local entry name url code bad=() n=0
+  local wanted=()
+  mod_on notes && wanted+=("photos and search|http://$MODEL_SERVER:11434/api/version" "speech|http://$MODEL_SERVER:11450/")
+  [[ "${PI_URL:-}" == *"$MODEL_SERVER"* ]] && wanted+=("large model|${PI_URL%/v1}/health")
+  for entry in "${wanted[@]}"; do
+    name="${entry%%|*}"; url="${entry#*|}"; n=$((n + 1))
+    code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url" 2>/dev/null)"
+    [[ "$code" =~ ^[23] ]] || bad+=("$name (${code/#000/no answer})")
+  done
+  (( n )) || return 0
+  if (( ${#bad[@]} )); then result warn "Model server" "$MODEL_SERVER: $(join_by ', ' "${bad[@]}"); notes uses its own models meanwhile"
+  else result ok "Model server" "$MODEL_SERVER answers ($n)"; fi
+}
+
 # Server addresses: every IPv4 address of this machine (LAN and Tailscale), space-separated with spaces around.
 my_addrs() { echo " $(ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); printf "%s ", a[1]}')"; }
 
@@ -435,6 +454,7 @@ run_checks() {
   MODS="$(modules_list)"
   check_apps
   check_answers
+  check_model_server
   check_dns
   check_pool
   check_drives

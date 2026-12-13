@@ -3,22 +3,34 @@
 # Source after lib.sh and load_env. Nothing here needs root, so it can be tried out anywhere.
 MODULES_DIR="${MODULES_DIR:-$REPO_DIR/modules}"
 
-# The modules that are on: core always, then what MODULES in .env lists (in alphabetical order, so the portal
-# and the app list come out the same however MODULES is written). Without MODULES, the setup from before
-# modules existed: OpenCloud, the UPS and pi, plus domain and downloads if COMPOSE_PROFILES named them.
+# The machine's role: home (the home server; the default) or models (a machine with a GPU that runs models for
+# the home server, OBENTO_ROLE=models; RUNBOOK "Model server"). Each module is for one of them (ROLE in its
+# module.conf, home when unset).
+obento_role() { printf '%s' "${OBENTO_ROLE:-home}"; }
+
+# The modules that are on: core always (on the home server), then what MODULES in .env lists (in alphabetical
+# order, so the portal and the app list come out the same however MODULES is written). Without MODULES, the
+# setup from before modules existed: OpenCloud, the UPS and pi, plus domain and downloads if COMPOSE_PROFILES
+# named them; a model server has no such default.
 modules_on() {
-  local list m on=()
+  local list m on=() role="${OBENTO_ROLE:-home}" mrole
+  [[ $role == home || $role == models ]] || die "OBENTO_ROLE='$role' isn't a role: use home or models."
   if [[ -n "${MODULES+set}" ]]; then
     list="${MODULES//,/ }"
-  else
+  elif [[ $role == home ]]; then
     list="opencloud pi ups ${COMPOSE_PROFILES//,/ }"
   fi
-  for m in $list; do
+  for m in ${list:-}; do
     [[ $m == core ]] && continue
     [[ -f "$MODULES_DIR/$m/module.conf" ]] || die "Unknown module '$m' in MODULES (see $MODULES_DIR)."
+    mrole="$(module_conf "$m" ROLE)"
+    if [[ ${mrole:-home} != "$role" ]]; then
+      [[ $role == home ]] && die "Module $m is for a model server (OBENTO_ROLE=models), not the home server: take it out of MODULES."
+      die "Module $m is for the home server, not a model server: take it out of MODULES."
+    fi
     on+=("$m")
   done
-  printf 'core\n'
+  [[ $role == home ]] && printf 'core\n'
   (( ${#on[@]} )) && printf '%s\n' "${on[@]}" | sort -u
   return 0
 }
@@ -28,7 +40,7 @@ module_on() { modules_on | grep -qx "$1"; }
 # module_conf <module> <VAR>: a setting from modules/<module>/module.conf.
 module_conf() {
   # shellcheck disable=SC2034  # defaults for what module.conf may set
-  ( HOSTS="" TCP_HOSTS="" NEEDS="" SERVE="" PORTAL_LAYOUT=""
+  ( HOSTS="" TCP_HOSTS="" NEEDS="" SERVE="" PORTAL_LAYOUT="" ROLE="" CHECK=""
     # shellcheck disable=SC1090
     source "$MODULES_DIR/$1/module.conf"
     printf '%s' "${!2:-}" )
@@ -151,7 +163,7 @@ portal_layout() {
 # compose_files <compose dir>: the compose files of the modules that are on, after the core one.
 compose_files() {
   local m
-  printf '%s\n' "$1/docker-compose.yml"
+  [[ "$(obento_role)" == home ]] && printf '%s\n' "$1/docker-compose.yml"
   for m in $(modules_on); do
     [[ -f "$MODULES_DIR/$m/compose.yml" ]] && printf '%s\n' "$MODULES_DIR/$m/compose.yml"
   done

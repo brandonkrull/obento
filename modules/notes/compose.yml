@@ -15,14 +15,16 @@ services:
       - path: ../generated/notes.env     # NORI_PUBLIC_URL, written by install.sh from the address
         required: false
     environment:
-      NORI_EMBED_URL: http://notes-ollama:11434/v1
+      # With a model server (MODEL_SERVER, RUNBOOK "Model server"), search by meaning and voice notes go to its
+      # GPU first, and to the models here while it's off: nori tries the addresses in order.
+      NORI_EMBED_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11434/v1,}http://notes-ollama:11434/v1
       NORI_EMBED_MODEL: nomic-embed-text
       NORI_EMBED_MIN_SIMILARITY: ${NOTES_MIN_SIMILARITY:-0.5}
-      NORI_SPEECH_URL: http://notes-whisper:8080/v1
-      # Reading text in attached photos and scanned pages: an Ollama server with a vision model, usually another
-      # machine at home with a GPU (NOTES_OCR_URL). Unset, photos are kept without text; PDF pages that hold text
-      # are read either way.
-      NORI_OCR_URL: ${NOTES_OCR_URL:-}
+      NORI_SPEECH_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11450/v1,}http://notes-whisper:8080/v1
+      # Reading text in attached photos and scanned pages: an Ollama server with a vision model, the model
+      # server's (MODEL_SERVER) or another (NOTES_OCR_URL). Without either, photos are kept without text; PDF
+      # pages that hold text are read either way. Files wait while that machine is off.
+      NORI_OCR_URL: ${NOTES_OCR_URL:-${MODEL_SERVER:+http://${MODEL_SERVER}:11434}}
       NORI_OCR_MODEL: ${NOTES_OCR_MODEL:-llamaindex/ocria-1}
       TZ: ${TZ}
     volumes:

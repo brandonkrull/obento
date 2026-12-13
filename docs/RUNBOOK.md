@@ -1275,9 +1275,9 @@ posting the recording to `https://notes.<APPS_DOMAIN>/api/recordings` with an ac
 today's page; start it from the Action button or Back Tap. Steps in nori's `docs/DEPLOY.md` ("From an iPhone").
 The phone needs Tailscale on. `docker exec nori nori voice list` shows recent voice notes and their transcripts.
 **Attached files**: paste, drop or "attach a file" in notes. PDF pages that hold text are read on the server.
-Photos and scanned pages need a vision model, which wants a GPU, so it runs on another machine at home: set
-`NOTES_OCR_URL=http://<its tailscale ip>:11434` in `~/obento/.env` (an Ollama 0.40 or newer there, with
-`ollama pull llamaindex/ocria-1`), then `obento up`. Those files are sent to that machine to be read, and
+Photos and scanned pages need a vision model, which wants a GPU, so it runs on another machine at home: a
+model server ("Model server" below; `MODEL_SERVER` in `~/obento/.env`), or any Ollama 0.40 or newer with
+`ollama pull llamaindex/ocria-1` (`NOTES_OCR_URL=http://<its tailscale ip>:11434`); then `obento up`. Those files are sent to that machine to be read, and
 nowhere else. When it's off, files wait and are read once it's back. `docker exec nori nori attach list`
 shows recent files and how reading went.
 **Backups**: `backup.sh` makes a consistent copy of nori's database first (`/tank/notes/backups`) and sends
@@ -1287,6 +1287,54 @@ that off-site; the live file isn't copied. Voice notes' audio (`/tank/notes/reco
 What's where: the database, voice notes' audio and attached files in `NOTES_DATA` (owned by UID 10001, the app's user), the
 models in `/srv/notes-ollama` and `/srv/notes-whisper` (re-downloadable), the address in `/opt/obento/generated/notes.env`. Turning the
 module off removes the apps and the address; the database stays.
+
+## Model server (optional)
+
+A **model server** is another machine at home with an Nvidia GPU (a DGX Spark, a gaming PC) that runs models for
+the home server: reading attached photos and scans, search by meaning and transcribing voice notes for notes,
+and a large model for pi. The home server does the same jobs more slowly on its own models (all but reading
+photos), and goes back to them whenever the model server is off, so nothing the family uses depends on it.
+
+It's a lighter install than the home server: obento runs there from a clone, as you, with Docker Compose. No
+`install.sh`, root, system services, alerts or addresses; the machine can keep being used for other things. It
+needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia` runtime) and Tailscale.
+
+1. On the model server, clone obento and make its settings from `models.env.example`:
+
+   ```sh
+   git clone https://github.com/brandonkrull/obento.git ~/obento
+   cp ~/obento/models.env.example ~/obento/.env
+   ln -s ~/obento/scripts/obento ~/.local/bin/obento   # or anywhere on your PATH
+   ```
+
+   In `~/obento/.env`, choose the modules (`MODULES=ollama,speech,llm`), set `SPEECH_CUDA_ARCH` for the GPU and,
+   for `llm`, `LLM_MODELS_DIR` and `LLM_ARGS`. `obento modules` lists them.
+
+   **Taking over apps that already run there** (an Ollama, a llama.cpp server): obento uses the same ports, so
+   stop those first, without deleting their data: `docker compose -f <their file> rm -sf <service>`. Set
+   `OLLAMA_VOLUME` to the old Ollama's volume (`docker volume ls`) to keep its models, and point `LLM_MODELS_DIR`,
+   `LLM_ARGS` and `OBENTO_IMAGE_LLM` at what the old server used. Anything that found Ollama by its compose
+   name (Open WebUI's `http://ollama:11434`) now reaches it on the machine's address instead:
+   `http://host.docker.internal:11434`, with `extra_hosts: ["host.docker.internal:host-gateway"]`.
+
+2. Start it, download the models, and check:
+
+   ```sh
+   obento up              # the first time builds speech-to-text for the GPU (10-20 minutes)
+   obento setup ollama    # the reading and search models (about 6 GB)
+   obento check           # each app answers
+   ```
+
+3. On the home server, in `~/obento/.env`: `MODEL_SERVER=<the model server's Tailscale IP>` (and
+   `PI_URL=http://<that IP>:11440/v1` for pi), remove `NOTES_OCR_URL` if it's set, then
+   `obento update && obento up`. `sudo obento check` shows "Model server" as ok, or as a warning while it's off.
+
+**Updating**: `obento update && obento up` on the model server (pulls this clone, rebuilds what changed);
+`obento upgrade` downloads newer images (Ollama, llama.cpp).
+**What leaves the home server**: attached photos and scans, the text of notes (to be indexed) and voice notes'
+audio go to the model server to be processed, and nothing is kept there except the models. Its apps have no
+password, so keep it on your tailnet or home network, never the internet.
+**Turning it off**: remove `MODEL_SERVER` on the home server and `obento up`; on the model server, `obento down`.
 
 ## Proton Mail (optional, with the mail archive)
 

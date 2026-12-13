@@ -1,0 +1,29 @@
+# A large model on a model server's GPU (module llm, OBENTO_ROLE=models; see modules/README.md). Paths are
+# relative to compose/ and settings come from the clone's .env.
+services:
+  llm:
+    container_name: llm
+    # llama.cpp's server for CUDA 13 (x86 and ARM). OBENTO_IMAGE_LLM can name one built on this machine for a
+    # model that needs newer llama.cpp code; 'obento upgrade' then leaves it alone.
+    image: ${OBENTO_IMAGE_LLM:-ghcr.io/ggml-org/llama.cpp:server-cuda13}
+    pull_policy: missing
+    # The server's arguments: the model (a path under /models, which is LLM_MODELS_DIR) and how to run it, for
+    # example '-m /models/model.gguf --alias big -ngl 99 -c 131072 -fa on --jinja'. The image listens on 8080.
+    command: ${LLM_ARGS:?set LLM_ARGS in .env to the model and its settings (RUNBOOK "Model server")}
+    ports:
+      - "${LLM_PORT:-11440}:8080"
+    volumes:
+      - ${LLM_MODELS_DIR:?set LLM_MODELS_DIR in .env to the folder with the model files}:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5m
+    restart: unless-stopped

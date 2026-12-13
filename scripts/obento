@@ -2,6 +2,11 @@
 # Usage: obento <command> [app...]   Manage the apps in /opt/obento/compose. See 'obento help'.
 set -euo pipefail
 
+# On a model server (OBENTO_ROLE=models in the clone's .env; RUNBOOK "Model server"), obento runs from the clone
+# without root: scripts/models.sh.
+_repo="$(dirname "$(dirname "$(readlink -f "$0")")")"
+if grep -Eqs "^OBENTO_ROLE=[\"']?models[\"']?\$" "$_repo/.env"; then exec "$_repo/scripts/models.sh" "$@"; fi
+
 COMPOSE_DIR=/opt/obento/compose
 
 usage() {
@@ -63,6 +68,7 @@ list_modules() {
   local dir m on
   for dir in /opt/obento/modules/*/; do
     m="$(basename "$dir")"
+    grep -q '^ROLE="models"' "$dir/module.conf" && continue   # for a model server (RUNBOOK "Model server")
     on="   "; grep -qx "$m" /opt/obento/modules.on 2>/dev/null && on="on "
     printf '%s %-10s %s\n' "$on" "$m" "$(sed -nE 's/^DESCRIPTION="(.*)"$/\1/p' "$dir/module.conf")"
   done

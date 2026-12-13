@@ -1,0 +1,45 @@
+# Speech-to-text on a model server's GPU (module speech, OBENTO_ROLE=models; see modules/README.md). Paths are
+# relative to compose/ and settings come from the clone's .env.
+services:
+  whisper:
+    container_name: whisper
+    image: obento-whisper:local
+    build:
+      context: ../modules/speech
+      args:
+        # The GPU's compute capability without the dot: 121 for a DGX Spark (GB10), 89 for an RTX 40xx.
+        CUDA_ARCH: ${SPEECH_CUDA_ARCH:-121}
+    pull_policy: build
+    environment:
+      MODEL: ${SPEECH_MODEL:-large-v3-turbo}
+    # whisper.cpp downloads the models on the first start (about 1.6 GB), then serves the OpenAI-compatible
+    # transcription API. Recordings are converted with ffmpeg, transcribed and not kept.
+    command:
+      - >-
+        set -e;
+        test -s /models/ggml-$$MODEL.bin || ./download-ggml-model.sh $$MODEL /models;
+        test -s /models/ggml-silero-v6.2.0.bin || ./download-vad-model.sh silero-v6.2.0 /models;
+        exec whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-$$MODEL.bin
+        --vad -vm /models/ggml-silero-v6.2.0.bin --convert --tmp-dir /tmp
+        --inference-path /v1/audio/transcriptions -l auto
+    # Answers the home server over the tailnet; there's no password, so keep this machine off the internet.
+    ports:
+      - "${SPEECH_PORT:-11450}:8080"
+    volumes:
+      - whisper-models:/models
+    tmpfs: [/tmp]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/"]
+      start_period: 10m
+    restart: unless-stopped
+
+volumes:
+  whisper-models:
+    name: obento-whisper-models
