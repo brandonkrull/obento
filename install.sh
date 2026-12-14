@@ -224,6 +224,8 @@ install -d -m 755 "$MEDIA_DIR"
 install -d -m 755 -o "$MEDIA_USER" -g "$(id -gn "$MEDIA_USER")" "$MEDIA_DIR"/{Movies,Shows,Music}
 
 log "Modules"
+# A module's install.sh adds compose files that apply only once it's ready (kids: Gametime once it has its source).
+MODULE_COMPOSE_FILES=()
 for m in $(modules_on); do
   [[ -f "$REPO_DIR/modules/$m/install.sh" ]] || continue
   # shellcheck disable=SC2034  # used by the module's install.sh
@@ -346,6 +348,7 @@ fi
 # The compose files obento uses: the core apps, each module's, then the override above.
 {
   compose_files /opt/obento/compose | sed "s#^$REPO_DIR/modules#/opt/obento/modules#"
+  (( ${#MODULE_COMPOSE_FILES[@]} )) && printf '%s\n' "${MODULE_COMPOSE_FILES[@]}"
   [[ -f /opt/obento/compose/docker-compose.override.yml ]] && echo /opt/obento/compose/docker-compose.override.yml
 } > /opt/obento/compose/files
 modules_on > /opt/obento/modules.on

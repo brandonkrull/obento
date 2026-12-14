@@ -72,7 +72,7 @@ if docker ps --format '{{.Names}}' | grep -qx open-webui; then
     notify high "Chat not backed up" "Open WebUI's database couldn't be copied; the rest of the backup ran (obento logs open-webui)"
   fi
 fi
-# Gametime (module gametime): a dump of its database (every answer and session), because the live files can be
+# Gametime (module kids): a dump of its database (every answer and session), because the live files can be
 # mid-write, and its files (pack pictures and sounds, recordings). Two days of dumps stay on the server.
 if docker ps --format '{{.Names}}' | grep -qx gametime-db; then
   GAMETIME_DIR="${GAMETIME_DATA:-$SSD_DATA/gametime}"

@@ -1,16 +1,16 @@
-# Gametime (module gametime; see modules/README.md). obento adds this file to compose/docker-compose.yml when the
-# module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+# Gametime, on the kids' page (module kids; see modules/README.md). install.sh adds this file to the compose files
+# once it has Gametime's source (RUNBOOK "Kids' page"), so the other apps start without it.
 services:
   # ---------------------------------------------------------------- Gametime
-  # Built here from the owner's clone of gametime (GAMETIME_SOURCE; 'git -C <clone> pull' and 'obento up'
-  # rebuild it, from cache when nothing changed), served under /gametime of the kids' address. Children and
-  # the dashboard sit behind one parent login ('sudo obento setup gametime'). It listens on 127.0.0.1 only and
-  # Traefik adds HTTPS at kids.<APPS_DOMAIN>/gametime/.
+  # Built here from the copy of gametime's main branch that install.sh keeps in /var/lib/obento/gametime
+  # ('obento update' fetches it, 'obento up' rebuilds, from cache when nothing changed), served under /gametime of
+  # the kids' address. Children and the dashboard sit behind one parent login ('sudo obento setup kids'). It
+  # listens on 127.0.0.1 only and Traefik adds HTTPS at kids.<APPS_DOMAIN>/gametime/.
   gametime:
     container_name: gametime
     image: obento-gametime:local
     build:
-      context: ${GAMETIME_SOURCE:?set GAMETIME_SOURCE in .env to the gametime clone (RUNBOOK "Gametime")}
+      context: /var/lib/obento/gametime
       args:
         NEXT_PUBLIC_BASE_PATH: /gametime
     pull_policy: build
@@ -18,7 +18,7 @@ services:
       gametime-db:
         condition: service_healthy
     env_file:
-      # DATABASE_URL and SESSION_SECRET (made by install.sh), the parent login (by 'obento setup gametime').
+      # DATABASE_URL and SESSION_SECRET (made by install.sh), the parent login (by 'obento setup kids').
       - path: ${GAMETIME_DATA:-${SSD_DATA}/gametime}/secrets/app.env
         required: false
     environment:

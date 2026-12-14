@@ -31,7 +31,7 @@ Commands:
   signups on|off        let new Vaultwarden accounts be created (off again after 'off' or any 'obento up')
   apps                  list app names
   modules               list the modules and which are on (MODULES in .env)
-  setup <module>        set up a module's apps once they run (downloads, mail, proton; RUNBOOK)
+  setup <module>        set up a module's apps once they run (downloads, mail, proton, kids; RUNBOOK)
   mail add|list         the mail archive's email accounts: add one in one go, or list them ('obento mail help')
   migrate photos ...    move one person's photos into Immich from Google Takeout, iCloud or a folder; resumable
                         ('obento migrate photos --help'; RUNBOOK step 7)
