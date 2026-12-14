@@ -1,0 +1,4 @@
+# Raspberry Pi builds: a static binary that runs on every Pi with a 32-bit OS (ARMv6 and up),
+# linked with Rust's own linker so no cross toolchain is needed.
+[target.arm-unknown-linux-musleabihf]
+linker = "rust-lld"

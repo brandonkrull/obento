@@ -17,6 +17,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
 | `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, reading and writing notes when they're on (`sudo obento setup chat`), searching, reading and writing one person's mail with their own token (`--mail <person>`), and a Models strip on the portal under the top row: each model, what it's used for, whether it answers and how fast | `domain`, `MODEL_SERVER` |
+| `kids` | Pip's shell at `kids.<APPS_DOMAIN>`: a tiny shell and typing games for kids with Pip the cat (`kids/kids-typing`, the program a Raspberry Pi can also run as a child's login shell), in the browser | `domain` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 ### On a model server

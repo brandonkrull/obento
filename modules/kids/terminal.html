@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- Pip's shell in the browser (module kids): ghostty-web draws the terminal and talks ttyd's protocol to the
+     server, which starts kids-typing for each open page. The Dockerfile puts ghostty-web where the marker below
+     is, so ttyd serves one self-contained file (it serves nothing else). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pip's shell</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    #terminal { position: absolute; inset: 12px; }
+    #note {
+      position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+      padding: 10px 18px; border-radius: 8px; background: #0000aa; color: #fff;
+      font: 20px/1.4 system-ui, sans-serif; display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <div id="note" role="status"></div>
+  <script>
+@GHOSTTY_WEB@
+  </script>
+  <script>
+    "use strict";
+    const { init, Terminal, FitAddon } = window.GhosttyWeb;
+
+    // The Linux console's colours, as on the Raspberry Pi (Pip draws with these 16 only).
+    const theme = {
+      background: "#000000", foreground: "#aaaaaa", cursor: "#aaaaaa",
+      black: "#000000", red: "#aa0000", green: "#00aa00", yellow: "#aa5500",
+      blue: "#0000aa", magenta: "#aa00aa", cyan: "#00aaaa", white: "#aaaaaa",
+      brightBlack: "#555555", brightRed: "#ff5555", brightGreen: "#55ff55", brightYellow: "#ffff55",
+      brightBlue: "#5555ff", brightMagenta: "#ff55ff", brightCyan: "#55ffff", brightWhite: "#ffffff",
+    };
+    const FONT = '"DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace';
+    // Letters as big as fit while the screen keeps at least 80x24, where lessons show the keyboard picture.
+    const MIN_COLUMNS = 80, MIN_ROWS = 24, LINE_HEIGHT = 1.2;
+
+    // ttyd's protocol: the first byte of each message says what it is.
+    const OUTPUT = "0", INPUT = "0", RESIZE = "1";
+    const encoder = new TextEncoder();
+
+    const box = document.getElementById("terminal");
+    const note = document.getElementById("note");
+    let term, fit, socket = null, retry = null, wait = 1000;
+
+    function fontSize() {
+      const probe = document.createElement("canvas").getContext("2d");
+      probe.font = `100px ${FONT}`;
+      const width = probe.measureText("M").width / 100;
+      const size = Math.min(box.clientWidth / (MIN_COLUMNS * width), box.clientHeight / (MIN_ROWS * LINE_HEIGHT));
+      return Math.max(12, Math.min(48, Math.floor(size)));
+    }
+
+    function say(text) {
+      note.textContent = text;
+      note.style.display = text ? "block" : "none";
+    }
+
+    function send(kind, text) {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(encoder.encode(kind + text));
+    }
+
+    function connect() {
+      clearTimeout(retry);
+      retry = null;
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${scheme}//${location.host}${location.pathname.replace(/[^/]*$/, "")}ws`, ["tty"]);
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => {
+        wait = 1000;
+        say("");
+        term.write("\x1bc");
+        // ttyd starts the program once it knows the screen size.
+        socket.send(encoder.encode(JSON.stringify({ AuthToken: "", columns: term.cols, rows: term.rows })));
+        term.focus();
+      };
+      socket.onmessage = (event) => {
+        const data = new Uint8Array(event.data);
+        if (String.fromCharCode(data[0]) === OUTPUT) term.write(data.subarray(1));
+      };
+      socket.onclose = (event) => {
+        socket = null;
+        // `exit` or Ctrl+D: Pip comes right back, like automatic login on the Pi.
+        if (event.code === 1000) {
+          connect();
+          return;
+        }
+        say("Pip can't be reached right now. Trying again…");
+        retry = setTimeout(connect, wait);
+        wait = Math.min(wait * 2, 30000);
+      };
+    }
+
+    init().then(() => {
+      term = new Terminal({ fontSize: fontSize(), fontFamily: FONT, theme, scrollback: 0, cursorBlink: true });
+      fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(box);
+      fit.fit();
+      term.onData((text) => {
+        if (socket) send(INPUT, text);
+        else connect();
+      });
+      term.onResize(({ cols, rows }) => send(RESIZE, JSON.stringify({ columns: cols, rows })));
+      window.addEventListener("resize", () => {
+        term.options.fontSize = fontSize();
+        fit.fit();
+      });
+      // Everything is done with the keyboard; a click (or tap) only gives it back to Pip.
+      document.addEventListener("pointerdown", () => term.focus());
+      connect();
+    });
+  </script>
+</body>
+</html>

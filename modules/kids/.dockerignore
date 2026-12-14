@@ -1,0 +1,2 @@
+# A local cargo build in kids-typing/ is not part of the image.
+kids-typing/target
