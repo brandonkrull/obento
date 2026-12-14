@@ -19,6 +19,11 @@ services:
       RAG_EMBEDDING_ENGINE: ollama
       RAG_EMBEDDING_MODEL: nomic-embed-text
       RAG_OLLAMA_BASE_URL: http://${MODEL_SERVER}:11434
+      # Titles, tags, search queries and the like come from the small model notes already keeps loaded, not the
+      # model being chatted with. Later, or when the model server has no such model: 'sudo obento setup chat
+      # --models' picks one from those it has.
+      TASK_MODEL: ${NOTES_TAG_MODEL:-gemma4:e4b}
+      TASK_MODEL_EXTERNAL: ${NOTES_TAG_MODEL:-gemma4:e4b}
       # The first account made is the admin; others wait until the admin approves them.
       ENABLE_SIGNUP: "true"
       DEFAULT_USER_ROLE: pending

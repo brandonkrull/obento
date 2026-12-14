@@ -1381,6 +1381,12 @@ voice notes, the large model), whether it answers and how fast; hover for what i
    the portal shows for the large model), then `obento update && obento up`.
 2. Open `https://chat.<APPS_DOMAIN>` and create the first account: it's the admin. Family members sign up
    there too and wait until the admin approves them (Admin Panel, Users).
+   Then `sudo obento setup chat --models`, so a small model does the work around each chat (its title, tags,
+   follow-up questions, the search queries it writes, autocomplete, image prompts) instead of the model being
+   chatted with, which would keep the large model busy with one-line jobs. It picks from the models the model
+   server has: the one notes already keeps loaded (`NOTES_TAG_MODEL`, `gemma4:e4b`) when it's there, otherwise
+   the smallest capable one; `--models <name>` chooses another. A new server starts with that setting already;
+   run it after changing the model server's models. It shows in Chat under Admin Panel, Settings, System Model.
 3. With notes on, connect Chat to them: `sudo obento setup chat` makes nori's token for Chat and shows what
    to paste into Open WebUI once (External Tools, then the nori tool on a model). Chat can then search,
    read and write notes, and links the notes it mentions. Its changes show in notes as `token:chat` and can

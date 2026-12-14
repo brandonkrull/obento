@@ -12,6 +12,9 @@
 #        sudo obento setup chat --mail <person> [--read-only]  (Chat reads and writes <person>'s mail;
 #                                                               again for a new token)
 #        sudo obento setup chat --mail-revoke <person>  (Chat stops reading <person>'s mail)
+#        sudo obento setup chat --models [model]  (a small model for chat titles, tags, search queries,
+#                                                   autocomplete and image prompts: picked from the model
+#                                                   server's, or the one named)
 source "$(dirname "$0")/../../scripts/lib.sh"
 source "$(dirname "$0")/../../scripts/modules.sh"
 require_root
@@ -23,6 +26,17 @@ case "${1:-}" in
   --mail-revoke)
     person="${2:?Usage: sudo obento setup chat --mail-revoke <person>}"
     exec bash "$(dirname "$0")/../mail/setup.sh" --search-revoke "$person" ;;
+  --models)
+    # Open WebUI otherwise asks the model being chatted with, usually the large one, for every title and query.
+    [[ -n "${MODEL_SERVER:-}" ]] || die "Chat's models are on the model server: set MODEL_SERVER in .env (RUNBOOK \"Model server\")."
+    docker ps --format '{{.Names}}' | grep -qx open-webui || die "open-webui isn't running: 'obento up' first."
+    picker="$(dirname "$0")/system-model.py"
+    model="$(python3 "$picker" pick "http://$MODEL_SERVER:11434" "${2:-}" "${NOTES_TAG_MODEL:-gemma4:e4b}" \
+      "${NOTES_OCR_MODEL:-llamaindex/ocria-1}")" || exit 1
+    was="$(docker exec -i open-webui python3 - set "$model" < "$picker")" || exit 1
+    log "Chat now uses $model for titles, tags, follow-up questions, search queries, autocomplete and image prompts ($was)."
+    log "Change it any time in Chat's Admin Panel (Settings, System Model), or run this again with a model's name."
+    exit 0 ;;
   --mail)
     person="${2:?Usage: sudo obento setup chat --mail <person> [--read-only]}"
     read_only="${3:-}"
