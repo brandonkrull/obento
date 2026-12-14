@@ -57,7 +57,7 @@ modules_check() {
   module_on domain && [[ -z "${APPS_DOMAIN:-}" ]] && die "Module domain needs APPS_DOMAIN in .env."
   module_on chat && [[ -z "${MODEL_SERVER:-}" ]] && die "Module chat needs MODEL_SERVER in .env (RUNBOOK \"Model server\")."
   local dup
-  dup="$(hosts_table | awk '{print $1}' | sort | uniq -d)"
+  dup="$(hosts_table | awk '{print $1 $5}' | sort | uniq -d)"
   [[ -z "$dup" ]] || die "Two apps want the address '$dup': set a different HOST_... in .env."
   return 0
 }
@@ -72,15 +72,17 @@ host_name() {
   printf '%s' "$name"
 }
 
-# hosts_table: one line per address of the modules that are on: "<name> <app> <port> <module>". HOSTS in
-# module.conf lists "<key>:<app>:<port>"; key @ is APPS_DOMAIN itself (and any name nobody else answers).
+# hosts_table: one line per address of the modules that are on: "<name> <app> <port> <module> [<path>]". HOSTS
+# in module.conf lists "<key>:<app>:<port>[:<path>]"; key @ is APPS_DOMAIN itself (and any name nobody else
+# answers). With a path (/pip), the app answers only under it (kids.<APPS_DOMAIN>/pip/) and gets the requests
+# with the path, and another app can answer the rest of that address.
 hosts_table() {
-  local m entry key app port name
+  local m entry key app port path name
   for m in $(modules_on); do
     for entry in $(module_conf "$m" HOSTS); do
-      IFS=: read -r key app port <<<"$entry"
+      IFS=: read -r key app port path <<<"$entry"
       name="@"; [[ $key == @ ]] || name="$(host_name "$key")"
-      printf '%s %s %s %s\n' "$name" "$app" "$port" "$m"
+      printf '%s %s %s %s %s\n' "$name" "$app" "$port" "$m" "$path"
     done
   done
 }
@@ -100,19 +102,22 @@ tcp_table() {
 # write_routes <file>: Traefik's routes for every address. Rules match the first label only, so the same
 # routes work for any APPS_DOMAIN.
 write_routes() {
-  local name app port _m entrypoint
+  local name app port _m path entrypoint
   {
     printf '# Written by install.sh from the HOSTS of each module that is on; edits are overwritten.\nhttp:\n  routers:\n'
-    while read -r name app port _m; do
+    while read -r name app port _m path; do
       # shellcheck disable=SC2016  # the backticks are Traefik's, not the shell's
       if [[ $name == @ ]]; then
         printf '    %s:\n      rule: '\''HostRegexp(`.+`)'\''\n      priority: 1\n      service: %s\n' "$app" "$app"
+      elif [[ -n $path ]]; then
+        # Longer rules win in Traefik, so the path's app comes before the one answering the rest of the address.
+        printf '    %s:\n      rule: '\''HostRegexp(`^%s\\.`) && PathPrefix(`%s`)'\''\n      service: %s\n' "$app" "$name" "$path" "$app"
       else
         printf '    %s:\n      rule: '\''HostRegexp(`^%s\\.`)'\''\n      service: %s\n' "$app" "$name" "$app"
       fi
     done < <(hosts_table)
     printf '  services:\n'
-    while read -r name app port _m; do
+    while read -r name app port _m _path; do
       printf '    %s:\n      loadBalancer:\n        servers:\n          - url: http://127.0.0.1:%s\n' "$app" "$port"
     done < <(hosts_table)
     if [[ -n "$(tcp_table)" ]]; then

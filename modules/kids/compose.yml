@@ -1,0 +1,40 @@
+# The kids' page (module kids; see modules/README.md). obento adds this file to compose/docker-compose.yml when the
+# module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Kids' page and Pip's shell
+  # Both from one image, built here from modules/kids ('obento up' rebuilds it, from cache when nothing changed).
+  # They listen on 127.0.0.1 only; Traefik adds HTTPS at kids.<APPS_DOMAIN> (the page) and kids.<APPS_DOMAIN>/pip/
+  # (Pip's shell), which only the home network and the tailnet reach. No password, like the Pi it replaces.
+  kids-page:
+    container_name: kids-page
+    image: obento-kids:local
+    build: ../modules/kids
+    pull_policy: build
+    entrypoint: ["busybox", "httpd", "-f", "-p", "8080", "-h", "/usr/share/kids-page"]
+    ports:
+      - "127.0.0.1:3016:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    restart: unless-stopped
+
+  # Each open page gets its own kids-typing, which only runs its own commands and only touches its playground
+  # folder in KIDS_DATA.
+  kids-typing:
+    container_name: kids-typing
+    image: obento-kids:local
+    pull_policy: never
+    depends_on: [kids-page]
+    # The computer's name in the prompt: mia@pip:~$
+    hostname: pip
+    environment:
+      TZ: ${TZ}
+    volumes:
+      # Players and their progress (kids-typing/players.json) and the files they make (kids-typing/playground).
+      - ${KIDS_DATA:-${SSD_DATA}/kids}:/data
+    ports:
+      - "127.0.0.1:3015:7681"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    restart: unless-stopped

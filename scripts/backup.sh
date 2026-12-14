@@ -44,7 +44,7 @@ PATHS=("$IMMICH_UPLOAD_LOCATION/library" "$IMMICH_UPLOAD_LOCATION/upload" "$IMMI
 # The clone too (install.sh and the docs), so a rebuild doesn't depend on GitHub (docs/HANDOVER.md).
 REPO_PATH="$(cat /opt/obento/repo-path 2>/dev/null || true)"
 for p in "$REPO_PATH" "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DATA/opencloud/config" "${OPENCLOUD_DATA:-}" \
-         "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth"; do
+         "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth" "${KIDS_DATA:-$SSD_DATA/kids}"; do
   [[ -n "$p" && -d "$p" ]] && PATHS+=("$p")
 done
 # Notes (module notes): a consistent copy of nori's database, because the live file can be mid-write. Only the

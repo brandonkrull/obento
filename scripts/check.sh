@@ -115,13 +115,13 @@ check_apps() {
 
 # Every web address of the modules that are on (HOSTS, TCP_HOSTS) answers on its localhost port.
 check_answers() {
-  local m entry _key app port _ep code bad=() n=0
+  local m entry _key app port path _ep code bad=() n=0
   for m in $MODS; do
     [[ -f "$MODULES_DIR/$m/module.conf" ]] || continue
     for entry in $(module_conf "$m" HOSTS); do
-      IFS=: read -r _key app port <<<"$entry"
+      IFS=: read -r _key app port path <<<"$entry"
       n=$((n + 1))
-      code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port/" 2>/dev/null)"
+      code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port${path:-}/" 2>/dev/null)"
       [[ "$code" =~ ^[234] ]] || bad+=("$app (port $port: ${code/#000/no answer})")
     done
     for entry in $(module_conf "$m" TCP_HOSTS); do
@@ -364,7 +364,7 @@ check_names() {
     ip="$(getent ahostsv4 "$fqdn" 2>/dev/null | awk 'NR == 1 {print $1}')"
     if [[ -z "$ip" ]]; then bad+=("$fqdn")
     elif [[ "$mine" != *" $ip "* ]]; then elsewhere+=("$fqdn ($ip)"); fi
-  done < <(hosts_table)
+  done < <(hosts_table | awk '!seen[$1]++')
   if (( ${#bad[@]} )); then result fail "Web addresses" "don't resolve: ${bad[*]} (deSEC records, RUNBOOK 'Your own web addresses')"
   elif (( ${#elsewhere[@]} )); then result warn "Web addresses" "point to another machine: ${elsewhere[*]}"
   else result ok "Web addresses" "all $n lead to this server"; fi
