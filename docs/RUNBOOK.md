@@ -1423,10 +1423,10 @@ read-only deploy key the server makes, so there's nothing to clone by hand.
 
 1. In `~/obento/.env`: add `kids` to `MODULES`, then `obento update && obento up`. The first build takes a few
    minutes (it compiles Pip's shell). The kids' page and Pip work from here; Gametime needs steps 2 to 4.
-2. Set `GAMETIME_REPO` in `~/obento/.env` to Gametime's repository (`git@github.com:<you>/gametime.git`) and run
-   `obento update`. The first time, it can't fetch yet and prints this server's key (`ssh-ed25519 ...`, also in
-   `/etc/obento/gametime-deploy-key.pub`). On GitHub, in the repository's Settings, Deploy keys, add it with
-   "Allow write access" off (or `gh repo deploy-key add <file> -R <you>/gametime` from your computer).
+2. The first `obento update` can't fetch Gametime yet: it prints this server's read-only deploy key
+   (`ssh-ed25519 ...`, also in `/etc/obento/gametime-deploy-key.pub`). On GitHub, in gametime's Settings, Deploy
+   keys, add it with "Allow write access" off (or `gh repo deploy-key add <file> -R <owner>/gametime` from your
+   computer). The repository's address is in `modules/kids/install.sh`.
 3. `obento update && obento up` again: it fetches Gametime and builds it (a few minutes).
 4. `sudo obento setup kids`: choose Gametime's parent login, then it loads the lessons (the packs in Gametime's
    `packs/`) and the children. Safe to re-run; `--password` chooses a new login.

@@ -3,8 +3,10 @@
 # Players' progress and files, owned by the app's user (pip, 10001) and private to it.
 install -d -m 700 -o 10001 -g 10001 "${KIDS_DATA:-$SSD_DATA/kids}"
 
-# Gametime's source: its main branch from GAMETIME_REPO (a private GitHub repository), fetched with a read-only
-# deploy key made here, into a copy only this script changes. Without it the other apps run and Gametime waits.
+# Gametime's source: the main branch of the owner's private repository, fetched with a read-only deploy key made
+# here (like nori's for notes), into a copy only this script changes. Without it the other apps run and Gametime
+# waits.
+GAMETIME_REPO=git@github.com:brandonkrull/gametime.git
 GAMETIME_SRC=/var/lib/obento/gametime   # gametime.yml builds from here
 GAMETIME_KEY=/etc/obento/gametime-deploy-key
 install -d -m 755 /var/lib/obento
@@ -20,9 +22,7 @@ gametime_fetch() {
       mv "$GAMETIME_SRC.new" "$GAMETIME_SRC"
   fi
 }
-if [[ -z "${GAMETIME_REPO:-}" ]]; then
-  warn "Gametime: set GAMETIME_REPO in .env (RUNBOOK \"Kids' page\"); the kids' page and Pip run without it."
-elif gametime_fetch; then
+if gametime_fetch; then
   log "Gametime: $(git -C "$GAMETIME_SRC" log -1 --format='%h %s')"
 else
   warn "Gametime: couldn't fetch $GAMETIME_REPO. Add this server's key to it as a read-only deploy key (RUNBOOK \"Kids' page\"), then 'obento update':"
