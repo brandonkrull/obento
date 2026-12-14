@@ -11,6 +11,8 @@ GAMETIME_SRC=/var/lib/obento/gametime   # gametime.yml builds from here
 GAMETIME_KEY=/etc/obento/gametime-deploy-key
 install -d -m 755 /var/lib/obento
 [[ -f "$GAMETIME_KEY" ]] || ssh-keygen -q -t ed25519 -N '' -C "obento gametime $(hostname)" -f "$GAMETIME_KEY"
+# Its public half where the owner can read it without sudo, to add on GitHub.
+install -m 644 "$GAMETIME_KEY.pub" /var/lib/obento/gametime-deploy-key.pub
 gametime_fetch() {
   local git=(git -c core.sshCommand="ssh -i $GAMETIME_KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$MODULE_DIR/known_hosts -o StrictHostKeyChecking=yes")
   if [[ -d "$GAMETIME_SRC/.git" ]]; then
