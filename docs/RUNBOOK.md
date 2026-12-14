@@ -1416,11 +1416,22 @@ big buttons to what's for them. Each thing lives at a path under that address ra
 The first is **Pip's shell** at `kids.<APPS_DOMAIN>/pip/`: a tiny shell and typing tutor with Pip the cat, where
 children learn `ls`, `cd` and `cat` through quests, play typing games and look after Pip. It's the same program a
 Raspberry Pi can run as a child's login shell (`modules/kids/kids-typing`, its README), in a browser tab here, so
-any computer at home can open it.
+any computer at home can open it. The second is **Gametime** at `kids.<APPS_DOMAIN>/gametime/`: the owner's
+learning game (math, reading comprehension, Japanese), with a dashboard for grown-ups at `/gametime/admin` and its
+own database. Gametime lives in its own private repository: `obento update` fetches its `main` branch with a
+read-only deploy key the server makes, so there's nothing to clone by hand.
 
 1. In `~/obento/.env`: add `kids` to `MODULES`, then `obento update && obento up`. The first build takes a few
-   minutes (it compiles the program).
-2. Open `https://kids.<APPS_DOMAIN>` and press Enter (or click) on Pip; each child picks or types their name.
+   minutes (it compiles Pip's shell). The kids' page and Pip work from here; Gametime needs steps 2 to 4.
+2. Set `GAMETIME_REPO` in `~/obento/.env` to Gametime's repository (`git@github.com:<you>/gametime.git`) and run
+   `obento update`. The first time, it can't fetch yet and prints this server's key (`ssh-ed25519 ...`, also in
+   `/etc/obento/gametime-deploy-key.pub`). On GitHub, in the repository's Settings, Deploy keys, add it with
+   "Allow write access" off (or `gh repo deploy-key add <file> -R <you>/gametime` from your computer).
+3. `obento update && obento up` again: it fetches Gametime and builds it (a few minutes).
+4. `sudo obento setup kids`: choose Gametime's parent login, then it loads the lessons (the packs in Gametime's
+   `packs/`) and the children. Safe to re-run; `--password` chooses a new login.
+5. Open `https://kids.<APPS_DOMAIN>` and press Enter (or click) on Pip; each child picks or types their name.
+   For Gametime, sign in once on each computer with the parent login, then each child picks themselves.
 
 The page works without a mouse: the first button is chosen, the arrow keys move, Enter opens. Each open Pip starts
 its own Pip's shell. It can't run other programs and only reads and writes its own playground folder, so there's
@@ -1433,29 +1444,19 @@ save wins; one at a time is fine.
 The browser keeps a few keys for itself: Ctrl+W closes the tab and Ctrl+T opens one, so a child can close Pip by
 accident. Reopening the address picks up where they left off. To change the program, edit
 `modules/kids/kids-typing` (its AGENTS.md has the rules), check it with `cargo test` there, and deploy as usual.
-To add a button for another module's app, give that module a `kids-button.html` (like `modules/gametime`) and
-its address in `HOSTS` with its own path (`kids:<app>:<port>:/<path>`); `install.sh` puts the buttons on the page.
+To add a button, add it to `modules/kids/page/index.html`, and the app's address to `HOSTS` in
+`modules/kids/module.conf` with its own path.
 
-## Gametime (optional, on the kids' page)
+To update Gametime, push to its `main` branch, then `obento update && obento up` on the server, and
+`sudo obento setup kids` when packs changed (it imports new pack versions and skips the rest). Only committed
+`main` reaches the server. The copy it builds from is `/var/lib/obento/gametime`, replaced on every update: never
+edit it. If GitHub can't be reached, `obento update` warns and the copy fetched before keeps running. The
+children's names and which packs they get are in Gametime's `src/lib/profiles.ts`. Gametime's data is in
+`GAMETIME_DATA` (default `/srv/gametime`): the database, the pack pictures and sounds, the children's recordings,
+and the database's password and sign-in key (`secrets/`, made once by `obento update`). `backup.sh` dumps the
+database nightly and sends the dumps and files off-site.
 
-The `gametime` module adds **Gametime** to the kids' page ("Kids' page" above), at
-`kids.<APPS_DOMAIN>/gametime/`: the owner's learning game (math, reading comprehension, Japanese) for the
-children, with a dashboard for grown-ups at `/gametime/admin`. It's built on the server from a clone of its own
-repository, with its own database.
-
-1. Clone gametime on the server, e.g. `git clone git@github.com:<you>/gametime.git ~/gametime`.
-2. In `~/obento/.env`: add `gametime` to `MODULES` (with `kids`), set `GAMETIME_SOURCE` to the clone, then
-   `obento update && obento up`. The first build takes a few minutes.
-3. `sudo obento setup gametime`: choose the parent login, then it loads the lessons (the packs in the clone's
-   `packs/`) and the children. Safe to re-run; `--password` chooses a new login.
-4. Open the kids' page and press Gametime: sign in once on each computer, then each child picks themselves.
-
-To update: `git -C ~/gametime pull`, `obento up` (builds again), then `sudo obento setup gametime` when packs
-changed (it imports new pack versions and skips the rest). The children's names and which packs they get are in
-the clone's `src/lib/profiles.ts`. Everything is in `GAMETIME_DATA` (default `/srv/gametime`): the database, the
-pack pictures and sounds, the children's recordings, and the database's password and sign-in key (`secrets/`,
-made once by `obento update`). `backup.sh` dumps the database nightly and sends the dumps and files off-site.
-
+## Proton Mail (optional, with the mail archive)
 
 For a family whose email moved to Proton Mail: the archive keeps copying it from Proton, the way it copies
 Gmail. Proton's mail is encrypted, so ordinary mail apps can't read it; **Proton Mail Bridge** (Proton's own

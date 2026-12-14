@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Finishes the gametime module once it runs (RUNBOOK "Gametime"):
+# Finishes the kids module's Gametime once it runs (RUNBOOK "Kids' page"):
 #   the parent login   asked for when none is set yet; it opens the children's screens and the dashboard
-#   the lessons        the database's tables, every pack in the clone's packs/ and the children (pnpm bootstrap)
+#   the lessons        the database's tables, every pack in its packs/ and the children (pnpm bootstrap)
 # Safe to re-run: the login is kept, and packs already imported are skipped.
 #
-# Usage: sudo obento setup gametime              (after 'obento up' with gametime in MODULES)
-#        sudo obento setup gametime --password   (choose a new parent login)
+# Usage: sudo obento setup kids              (after 'obento up' with kids in MODULES)
+#        sudo obento setup kids --password   (choose a new parent login)
 source "$(dirname "$0")/../../scripts/lib.sh"
 source "$(dirname "$0")/../../scripts/modules.sh"
 require_root
 load_env
 
-module_on gametime || die "Add gametime to MODULES in .env first, then 'obento update && obento up' (RUNBOOK \"Gametime\")."
-docker ps --format '{{.Names}}' | grep -qx gametime || die "gametime isn't running: 'obento up' first (it builds from GAMETIME_SOURCE)."
+module_on kids || die "Add kids to MODULES in .env first, then 'obento update && obento up' (RUNBOOK \"Kids' page\")."
+docker ps --format '{{.Names}}' | grep -qx gametime || die "gametime isn't running: 'obento up' first (it builds Gametime once 'obento update' has fetched it)."
 APP_ENV="${GAMETIME_DATA:-$SSD_DATA/gametime}/secrets/app.env"
 [[ -s "$APP_ENV" ]] || die "$APP_ENV is missing: 'obento update' makes it."
 
@@ -39,6 +39,6 @@ if [[ "${1:-}" == --password ]] || ! grep -q '^PARENT_PASSWORD_HASH=' "$APP_ENV"
   for _ in $(seq 30); do curl -s -o /dev/null -m 2 http://127.0.0.1:3017/gametime/api/health && break; sleep 2; done
 fi
 
-log "Loading the lessons (database tables, the packs in GAMETIME_SOURCE/packs, the children)"
+log "Loading the lessons (database tables, the packs, the children)"
 docker exec gametime pnpm bootstrap
 log "Gametime is at https://$(host_name kids).$APPS_DOMAIN/gametime/ (and on the kids' page)"
