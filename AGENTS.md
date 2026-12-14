@@ -103,7 +103,7 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 (`tamago.<tailnet>.ts.net` on 443/8443/8920/9200). With it (the author's setup), Traefik answers
 `photos.` / `passwords.` / `files.` / `media.` / `adblock.` / `drives.` `<APPS_DOMAIN>` and the portal at
 `<APPS_DOMAIN>`, and Tailscale serves nothing. With the `downloads` module too: `requests.` (Seerr), `tv.`
-(Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (Roundcube, and IMAP on 993). With `chat`: `chat.` (Open WebUI). With `kids`: `kids.` (the kids' page, and Pip's shell at `kids.<APPS_DOMAIN>/pip/`).
+(Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (Roundcube, and IMAP on 993). With `chat`: `chat.` (Open WebUI). With `kids`: `kids.` (the kids' page, and Pip's shell at `kids.<APPS_DOMAIN>/pip/`; with `gametime`, Gametime at `/gametime/`).
 With `share`: Tailscale Funnel publishes `https://<ts.net name>:10000` (the share-links page only) on the internet;
 it's the only thing obento ever puts on the internet, and only when the owner turns the module on.
 
@@ -122,6 +122,7 @@ it's the only thing obento ever puts on the internet, and only when the owner tu
 | 3014 | Open WebUI, chat with the model server's models (127.0.0.1 only; module chat) |
 | 3015 | Pip's shell, kids-typing behind ttyd, under `/pip` (127.0.0.1 only; module kids) |
 | 3016 | The kids' page (busybox httpd; 127.0.0.1 only; module kids) |
+| 3017 | Gametime, under `/gametime` (127.0.0.1 only; module gametime; its Postgres has no published port) |
 | 5055 | Seerr (127.0.0.1 only) |
 | 6767 | Bazarr (127.0.0.1 only) |
 | 7878 | Radarr (127.0.0.1 only) |

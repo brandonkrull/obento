@@ -1,0 +1,57 @@
+# Gametime (module gametime; see modules/README.md). obento adds this file to compose/docker-compose.yml when the
+# module is in MODULES, so paths here are relative to compose/ and settings come from the same .env.
+services:
+  # ---------------------------------------------------------------- Gametime
+  # Built here from the owner's clone of gametime (GAMETIME_SOURCE; 'git -C <clone> pull' and 'obento up'
+  # rebuild it, from cache when nothing changed), served under /gametime of the kids' address. Children and
+  # the dashboard sit behind one parent login ('sudo obento setup gametime'). It listens on 127.0.0.1 only and
+  # Traefik adds HTTPS at kids.<APPS_DOMAIN>/gametime/.
+  gametime:
+    container_name: gametime
+    image: obento-gametime:local
+    build:
+      context: ${GAMETIME_SOURCE:?set GAMETIME_SOURCE in .env to the gametime clone (RUNBOOK "Gametime")}
+      args:
+        NEXT_PUBLIC_BASE_PATH: /gametime
+    pull_policy: build
+    depends_on:
+      gametime-db:
+        condition: service_healthy
+    env_file:
+      # DATABASE_URL and SESSION_SECRET (made by install.sh), the parent login (by 'obento setup gametime').
+      - path: ${GAMETIME_DATA:-${SSD_DATA}/gametime}/secrets/app.env
+        required: false
+    environment:
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_ROOT: /app/storage
+      DATABASE_POOL_MAX: "5"
+      TZ: ${TZ}
+    volumes:
+      # Pack pictures and sounds, and the children's speaking recordings.
+      - ${GAMETIME_DATA:-${SSD_DATA}/gametime}/storage:/app/storage
+    ports:
+      - "127.0.0.1:3017:3000"
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    restart: unless-stopped
+
+  # Its database: every answer, hint and session (an append-only history the dashboard reads). Only gametime
+  # reaches it, on Docker's network. backup.sh copies it nightly.
+  gametime-db:
+    container_name: gametime-db
+    image: ${OBENTO_IMAGE_GAMETIME_DB:-postgres:17-alpine}
+    env_file:
+      - path: ${GAMETIME_DATA:-${SSD_DATA}/gametime}/secrets/db.env   # POSTGRES_PASSWORD, made by install.sh
+        required: false
+    environment:
+      POSTGRES_USER: gametime
+      POSTGRES_DB: gametime
+      TZ: ${TZ}
+    volumes:
+      - ${GAMETIME_DATA:-${SSD_DATA}/gametime}/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "gametime", "-d", "gametime"]
+      interval: 10s
+      start_period: 30s
+    restart: unless-stopped
