@@ -1427,10 +1427,29 @@ save wins; one at a time is fine.
 The browser keeps a few keys for itself: Ctrl+W closes the tab and Ctrl+T opens one, so a child can close Pip by
 accident. Reopening the address picks up where they left off. To change the program, edit
 `modules/kids/kids-typing` (its AGENTS.md has the rules), check it with `cargo test` there, and deploy as usual.
-To add a button, add it to `modules/kids/page/index.html`, and the app's address to `HOSTS` in
-`modules/kids/module.conf` with its own path.
+To add a button for another module's app, give that module a `kids-button.html` (like `modules/gametime`) and
+its address in `HOSTS` with its own path (`kids:<app>:<port>:/<path>`); `install.sh` puts the buttons on the page.
 
-## Proton Mail (optional, with the mail archive)
+## Gametime (optional, on the kids' page)
+
+The `gametime` module adds **Gametime** to the kids' page ("Kids' page" above), at
+`kids.<APPS_DOMAIN>/gametime/`: the owner's learning game (math, reading comprehension, Japanese) for the
+children, with a dashboard for grown-ups at `/gametime/admin`. It's built on the server from a clone of its own
+repository, with its own database.
+
+1. Clone gametime on the server, e.g. `git clone git@github.com:<you>/gametime.git ~/gametime`.
+2. In `~/obento/.env`: add `gametime` to `MODULES` (with `kids`), set `GAMETIME_SOURCE` to the clone, then
+   `obento update && obento up`. The first build takes a few minutes.
+3. `sudo obento setup gametime`: choose the parent login, then it loads the lessons (the packs in the clone's
+   `packs/`) and the children. Safe to re-run; `--password` chooses a new login.
+4. Open the kids' page and press Gametime: sign in once on each computer, then each child picks themselves.
+
+To update: `git -C ~/gametime pull`, `obento up` (builds again), then `sudo obento setup gametime` when packs
+changed (it imports new pack versions and skips the rest). The children's names and which packs they get are in
+the clone's `src/lib/profiles.ts`. Everything is in `GAMETIME_DATA` (default `/srv/gametime`): the database, the
+pack pictures and sounds, the children's recordings, and the database's password and sign-in key (`secrets/`,
+made once by `obento update`). `backup.sh` dumps the database nightly and sends the dumps and files off-site.
+
 
 For a family whose email moved to Proton Mail: the archive keeps copying it from Proton, the way it copies
 Gmail. Proton's mail is encrypted, so ordinary mail apps can't read it; **Proton Mail Bridge** (Proton's own

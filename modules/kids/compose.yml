@@ -11,6 +11,9 @@ services:
     build: ../modules/kids
     pull_policy: build
     entrypoint: ["busybox", "httpd", "-f", "-p", "8080", "-h", "/usr/share/kids-page"]
+    volumes:
+      # The page with other modules' buttons, written by install.sh (the image has it without them).
+      - ../generated/kids-page:/usr/share/kids-page:ro
     ports:
       - "127.0.0.1:3016:8080"
     read_only: true

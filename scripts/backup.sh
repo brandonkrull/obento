@@ -72,6 +72,19 @@ if docker ps --format '{{.Names}}' | grep -qx open-webui; then
     notify high "Chat not backed up" "Open WebUI's database couldn't be copied; the rest of the backup ran (obento logs open-webui)"
   fi
 fi
+# Gametime (module gametime): a dump of its database (every answer and session), because the live files can be
+# mid-write, and its files (pack pictures and sounds, recordings). Two days of dumps stay on the server.
+if docker ps --format '{{.Names}}' | grep -qx gametime-db; then
+  GAMETIME_DIR="${GAMETIME_DATA:-$SSD_DATA/gametime}"
+  find "$GAMETIME_DIR/backups" -name 'gametime-*.sql.gz' -mtime +1 -delete 2>/dev/null || true
+  dump="$GAMETIME_DIR/backups/gametime-$(date +%F-%H%M).sql.gz"
+  if docker exec gametime-db pg_dump -U gametime gametime | gzip > "$dump.part" && mv "$dump.part" "$dump"; then
+    PATHS+=("$GAMETIME_DIR/backups" "$GAMETIME_DIR/storage")
+  else
+    rm -f "$dump.part"
+    notify high "Gametime not backed up" "its database couldn't be copied; the rest of the backup ran (obento logs gametime-db)"
+  fi
+fi
 EXISTING=(); for p in "${PATHS[@]}"; do [[ -e "$p" ]] && EXISTING+=("$p"); done
 
 log "restic backup"

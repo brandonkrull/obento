@@ -18,6 +18,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
 | `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, reading and writing notes when they're on (`sudo obento setup chat`), searching, reading and writing one person's mail with their own token (`--mail <person>`), and a Models strip on the portal under the top row: each model, what it's used for, whether it answers and how fast | `domain`, `MODEL_SERVER` |
 | `kids` | The kids' page at `kids.<APPS_DOMAIN>`, kept off the adults' portal, with what's for them at paths under it: Pip's shell at `/pip/`, a tiny shell and typing games with Pip the cat (`kids/kids-typing`, the program a Raspberry Pi can also run as a child's login shell) | `domain` |
+| `gametime` | Gametime on the kids' page (`kids.<APPS_DOMAIN>/gametime/`): the owner's learning game for the kids (math, reading, Japanese) with a parent dashboard, built on the server from a clone, with its own Postgres; `sudo obento setup gametime` sets the parent login and loads the lessons | `kids`, `GAMETIME_SOURCE` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
 ### On a model server
@@ -63,6 +64,7 @@ Everything is optional except `module.conf`.
 | `compose.yml` | The module's apps. Added after `compose/docker-compose.yml`, so paths are relative to `compose/` and `${...}` settings come from the same `.env`. Write each image as `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}` (service name in capitals, `-` as `_`), so `compose/versions.env` can pin it | `obento` |
 | `Dockerfile` | An app built on the server instead of downloaded (`build:` in `compose.yml`, with `pull_policy: never` so `obento upgrade` never fetches an image of that name) | `obento up` |
 | `install.sh` | Server setup for the module (folders, config files, system services), sourced by `install.sh` with its helpers (`install_conf`, `restart_if_stale`, `log`, `warn`, `host_name`, `module_on`); `MODULE_DIR` is the installed copy of the folder | `install.sh` |
+| `kids-button.html` | A button on the kids' page (module `kids`), for an app at a path of the kids' address | `kids` |
 | `portal.yaml` | Portal tiles, as Homepage groups. Groups with the same name are merged, in module order (core first). In links, `@<name>@` becomes the address name | `domain` |
 | `setup.sh` | Connects the module's apps once they run (`sudo obento setup <module>`); safe to re-run | `obento setup` |
 | `off.sh` | Undoes what the module opened to others while the module is off (sourced by `install.sh` like `install.sh`, on every run, so it must change nothing on a server that never had the module) | `install.sh` |
