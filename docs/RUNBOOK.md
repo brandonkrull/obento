@@ -1403,27 +1403,32 @@ The model addresses are set on Open WebUI's first start; after that, change them
 copies its database consistently and sends the folder off-site. While the model server is off, Chat has no
 models: the page opens but can't answer.
 
-## Pip's shell (optional)
+## Kids' page (optional)
 
-The `kids` module puts **Pip's shell** at `kids.<APPS_DOMAIN>`: a tiny shell and typing tutor with Pip the cat,
-where children learn `ls`, `cd` and `cat` through quests, play typing games and look after Pip. It's the same
-program a Raspberry Pi can run as a child's login shell (`modules/kids/kids-typing`, its README), here in a browser
-tab, so any computer at home can open it.
+The `kids` module gives the children their own page at `kids.<APPS_DOMAIN>`, apart from the adults' portal, with
+big buttons to what's for them. Each thing lives at a path under that address rather than an address of its own.
+The first is **Pip's shell** at `kids.<APPS_DOMAIN>/pip/`: a tiny shell and typing tutor with Pip the cat, where
+children learn `ls`, `cd` and `cat` through quests, play typing games and look after Pip. It's the same program a
+Raspberry Pi can run as a child's login shell (`modules/kids/kids-typing`, its README), in a browser tab here, so
+any computer at home can open it.
 
 1. In `~/obento/.env`: add `kids` to `MODULES`, then `obento update && obento up`. The first build takes a few
    minutes (it compiles the program).
-2. Open `https://kids.<APPS_DOMAIN>` and each child picks or types their name.
+2. Open `https://kids.<APPS_DOMAIN>` and press Enter (or click) on Pip; each child picks or types their name.
 
-Each open page starts its own Pip's shell. It can't run other programs and only reads and writes its own
-playground folder, so there's no password: like the other apps, only the home network and the tailnet reach it.
-Children share one playground (the garden, the treehouse and what they make there); quests, stars and best scores
-are kept for each player. `exit` (or Ctrl+D) goes back to choosing a player. Everything is in `KIDS_DATA`
-(default `/srv/kids`), backed up nightly. Two children playing at the same moment can each lose a few seconds of
-progress, because the last one to save wins; one at a time is fine.
+The page works without a mouse: the first button is chosen, the arrow keys move, Enter opens. Each open Pip starts
+its own Pip's shell. It can't run other programs and only reads and writes its own playground folder, so there's
+no password: like the other apps, only the home network and the tailnet reach it. Children share one playground
+(the garden, the treehouse and what they make there); quests, stars and best scores are kept for each player.
+`exit` (or Ctrl+D) goes back to the kids' page. Everything is in `KIDS_DATA` (default `/srv/kids`), backed up
+nightly. Two children playing at the same moment can each lose a few seconds of progress, because the last one to
+save wins; one at a time is fine.
 
 The browser keeps a few keys for itself: Ctrl+W closes the tab and Ctrl+T opens one, so a child can close Pip by
 accident. Reopening the address picks up where they left off. To change the program, edit
 `modules/kids/kids-typing` (its AGENTS.md has the rules), check it with `cargo test` there, and deploy as usual.
+To add a button, add it to `modules/kids/page/index.html`, and the app's address to `HOSTS` in
+`modules/kids/module.conf` with its own path.
 
 ## Proton Mail (optional, with the mail archive)
 

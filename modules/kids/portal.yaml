@@ -1,7 +1,0 @@
-# Pip's shell for the kids (module kids).
-- Family:
-    - Pip's shell:
-        icon: mdi-cat
-        href: https://@kids@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Typing games and a little shell for kids
-        siteMonitor: http://127.0.0.1:3015/

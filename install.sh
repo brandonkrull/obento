@@ -312,8 +312,8 @@ else
 fi
 
 if module_on domain; then
-  while read -r name app _port _m; do
-    if [[ $name == @ ]]; then log "  $app https://$APPS_DOMAIN"; else log "  $app https://$name.$APPS_DOMAIN"; fi
+  while read -r name app _port _m path; do
+    if [[ $name == @ ]]; then log "  $app https://$APPS_DOMAIN$path"; else log "  $app https://$name.$APPS_DOMAIN$path"; fi
   done < <(hosts_table)
 elif [[ -n "$TS_DOMAIN" ]]; then
   log "Immich https://$TS_DOMAIN  Vaultwarden https://$TS_DOMAIN:8443  Jellyfin https://$TS_DOMAIN:8920"

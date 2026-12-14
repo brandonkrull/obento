@@ -1,6 +1,7 @@
-# Pip's shell in the browser (module kids): kids-typing (./kids-typing, the same program the Raspberry Pi runs as a
-# child's login shell) behind ttyd, which starts one for each open page, with ghostty-web drawing the terminal.
-# Built on this server by 'obento up'. RUNBOOK "Pip's shell".
+# The kids' page and Pip's shell in the browser (module kids): kids-typing (./kids-typing, the same program the
+# Raspberry Pi runs as a child's login shell) behind ttyd, which starts one for each open page, with ghostty-web
+# drawing the terminal; and busybox's small web server for the kids' page (./page). Built on this server by
+# 'obento up'. RUNBOOK "Kids' page".
 #
 # To update ghostty-web: take the new version's tarball from registry.npmjs.org/ghostty-web, change both lines
 # below to its version and sha256, then 'obento update && obento up'.
@@ -26,15 +27,17 @@ RUN sed -e '/^@GHOSTTY_WEB@$/{r /tmp/package/dist/ghostty-web.umd.cjs' -e 'd}' /
 
 FROM ubuntu:24.04
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ttyd \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ttyd busybox \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --no-create-home --home-dir /data --uid 10001 pip
 COPY --from=build /src/target/release/kids-typing /usr/local/bin/kids-typing
 COPY --from=page /tmp/index.html /usr/share/kids-typing/index.html
+COPY page/ /usr/share/kids-page/
 USER pip
 # Players, their files (a playground folder: kids-typing isn't a login shell here) and settings.
 ENV HOME=/data XDG_DATA_HOME=/data XDG_CONFIG_HOME=/data/config
 WORKDIR /data
 EXPOSE 7681
-# -W: keys typed in the page reach the program (ttyd is read-only without it).
-ENTRYPOINT ["ttyd", "--port", "7681", "--writable", "--index", "/usr/share/kids-typing/index.html", "kids-typing"]
+# Pip's shell at /pip/ of the kids' address. --writable: keys typed in the page reach the program (ttyd is
+# read-only without it). The kids' page runs from this image too, with busybox httpd (compose.yml).
+ENTRYPOINT ["ttyd", "--port", "7681", "--base-path", "/pip", "--writable", "--index", "/usr/share/kids-typing/index.html", "kids-typing"]

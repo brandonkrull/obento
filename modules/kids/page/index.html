@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- The kids' page at kids.<APPS_DOMAIN> (module kids): big buttons to what's for them, each at a path under the
+     same address (Pip's shell at /pip/). Keyboard first: the first button has focus, arrows move, Enter opens. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kids</title>
+  <style>
+    :root { --bg: #0000aa; --card: #000055; --text: #ffffff; --soft: #aaaaff; --pip: #ffaa00; --focus: #ffff55; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font: 22px/1.4 system-ui, sans-serif;
+      display: flex; flex-direction: column; align-items: center; padding: 48px 16px; box-sizing: border-box;
+    }
+    h1 { font-size: 44px; margin: 0 0 8px; }
+    p { margin: 0 0 40px; color: var(--soft); }
+    nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 320px)); gap: 28px; width: 100%;
+          justify-content: center; }
+    a {
+      display: block; padding: 28px 24px; border-radius: 24px; background: var(--card); color: var(--text);
+      text-decoration: none; border: 6px solid transparent; text-align: center;
+    }
+    a:hover, a:focus { border-color: var(--focus); outline: none; }
+    pre { margin: 0 0 12px; color: var(--pip); font: bold 34px/1.1 ui-monospace, Menlo, Consolas, monospace; }
+    strong { display: block; font-size: 32px; }
+    span { color: var(--soft); }
+  </style>
+</head>
+<body>
+  <h1>Hi there!</h1>
+  <p>What do you want to do?</p>
+  <nav>
+    <a href="/pip/" autofocus>
+      <pre> /\_/\
+( ^.^ )
+ > ^ < </pre>
+      <strong>Pip's computer</strong>
+      <span>Typing games and quests with Pip the cat</span>
+    </a>
+  </nav>
+  <script>
+    "use strict";
+    const buttons = [...document.querySelectorAll("nav a")];
+    buttons[0]?.focus();
+    document.addEventListener("keydown", (event) => {
+      const at = buttons.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      buttons[(Math.max(at, 0) + step + buttons.length) % buttons.length].focus();
+    });
+  </script>
+</body>
+</html>

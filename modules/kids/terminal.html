@@ -70,7 +70,9 @@
       const scheme = location.protocol === "https:" ? "wss:" : "ws:";
       socket = new WebSocket(`${scheme}//${location.host}${location.pathname.replace(/[^/]*$/, "")}ws`, ["tty"]);
       socket.binaryType = "arraybuffer";
+      let opened = false;
       socket.onopen = () => {
+        opened = true;
         wait = 1000;
         say("");
         term.write("\x1bc");
@@ -82,11 +84,12 @@
         const data = new Uint8Array(event.data);
         if (String.fromCharCode(data[0]) === OUTPUT) term.write(data.subarray(1));
       };
-      socket.onclose = (event) => {
+      socket.onclose = () => {
         socket = null;
-        // `exit` or Ctrl+D: Pip comes right back, like automatic login on the Pi.
-        if (event.code === 1000) {
-          connect();
+        // Pip's shell ended (`exit`, Ctrl+D; ttyd gives no reason to tell it from a lost connection): back to the
+        // kids' page, where Enter starts Pip again.
+        if (opened) {
+          location.href = "/";
           return;
         }
         say("Pip can't be reached right now. Trying again…");

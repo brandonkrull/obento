@@ -14,7 +14,7 @@ learn to find their way around with `ls`, `cd` and `cat`, plus typing lessons an
 └───────────────────────────────────┘└───────────────────────┘
 ```
 
-In obento, the `kids` module runs it in a browser instead (`kids.<APPS_DOMAIN>`, RUNBOOK "Pip's shell"); the Pi
+In obento, the `kids` module runs it in a browser instead (`kids.<APPS_DOMAIN>/pip/`, RUNBOOK "Kids' page"); the Pi
 setup below still works on its own.
 
 ## What's inside
