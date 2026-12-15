@@ -20,6 +20,14 @@ services:
     volumes:
       - voice-models:/models
     tmpfs: [/tmp]
+    # Speaks on the GPU; if the GPU can't be used it says so in its log and speaks on the CPU.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]
