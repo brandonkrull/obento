@@ -46,9 +46,15 @@ module_conf() {
     printf '%s' "${!2:-}" )
 }
 
-# Stop early when a module needs another that's off, or two addresses collide.
+# modules_valid: stop the caller when MODULES names a module that doesn't exist or is for the other role. Call
+# it directly, never inside $(...) or a pipe: modules_on's die only ends the subshell there, and the caller would
+# go on with no modules (an install that removes every module's apps).
+modules_valid() { modules_on >/dev/null; }
+
+# Stop early when MODULES is wrong, a module needs another that's off, or two addresses collide.
 modules_check() {
   local m need
+  modules_valid
   for m in $(modules_on); do
     for need in $(module_conf "$m" NEEDS); do
       module_on "$need" || die "Module $m needs module $need: add it to MODULES in .env."

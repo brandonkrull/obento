@@ -116,7 +116,12 @@ update_setup() {
 cmd="${1:-help}"
 (( $# )) && shift
 case "$cmd" in
-  up)               if (( $# )); then compose up -d "$@"; else compose up -d --remove-orphans; fi ;;
+  up)               if (( $# )); then compose up -d "$@"
+                    else
+                      # Without the module list, --remove-orphans would remove every module's apps.
+                      grep -qx core /opt/obento/modules.on 2>/dev/null || { echo "obento: the module list is missing or empty, so the last install didn't finish; fix what it said, then 'obento update'" >&2; exit 1; }
+                      compose up -d --remove-orphans
+                    fi ;;
   down)             (( $# == 0 )) || { echo "obento: 'down' acts on all apps; use 'stop <app>' for one" >&2; exit 2; }
                     compose down ;;
   stop|restart)     compose "$cmd" "$@" ;;
