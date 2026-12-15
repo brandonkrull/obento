@@ -1370,8 +1370,9 @@ needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia`
 
 **Reading aloud** (module `voice`): text-to-speech in English and Japanese, for apps at home that speak. Add
 `voice` to `MODULES` on the model server, then `obento update && obento up`: the first time builds it (about 10
-minutes) and downloads the model and two voices (about 350 MB); `obento check` shows it once it answers. It runs
-on the CPU, where this model is already several times faster than speech. To hear it, from any machine on the
+minutes) and downloads the model and two voices (about 350 MB); `obento check` shows it once it answers. It
+speaks on the GPU, and on the CPU, more slowly, if the GPU can't be used: `curl -s http://127.0.0.1:11460/` there
+shows which (`"device": "cuda"` or `"cpu"`), and `obento logs voice` says why. To hear it, from any machine on the
 tailnet:
 
 ```sh

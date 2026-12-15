@@ -6,7 +6,7 @@ Text-to-speech for the home: the OpenAI-compatible speech API in front of the Ko
   POST /v1/audio/speech    {"input": "...", "voice": "af_heart", "speed": 1.0, "response_format": "mp3"}
                            -> the audio. "model" is accepted and ignored; there is one.
 
-A voice's first letter is its language (a: American English, b: British English, j: Japanese, and Kokoro's
+GET / also says whether it is speaking on the GPU ("device": "cuda") or the CPU. A voice's first letter is its language (a: American English, b: British English, j: Japanese, and Kokoro's
 others), so asking for a Japanese voice is how Japanese is asked for. Text and audio are held in memory for the
 request and never written or logged.
 """
@@ -18,6 +18,7 @@ import time
 
 import numpy as np
 import soundfile as sf
+import torch
 from fastapi import FastAPI, HTTPException, Response
 from kokoro import KModel, KPipeline
 from pydantic import BaseModel, Field
@@ -27,6 +28,8 @@ SAMPLE_RATE = 24000
 MAX_CHARS = 5000
 DEFAULT_VOICE = os.environ.get("VOICE_DEFAULT", "af_heart")
 PRELOAD = [v.strip() for v in os.environ.get("VOICE_PRELOAD", DEFAULT_VOICE).split(",") if v.strip()]
+# On the CPU, more threads than this make it slower, not faster, on a machine that is busy with other models.
+CPU_THREADS = int(os.environ.get("VOICE_CPU_THREADS", "8"))
 
 # What ffmpeg is asked for, per format; wav and flac are written directly.
 FORMATS = {
@@ -42,6 +45,7 @@ app = FastAPI(title="obento voice", docs_url=None, redoc_url=None)
 lock = threading.Lock()  # one sentence at a time: the model is not safe to share between threads
 model: KModel | None = None
 pipelines: dict[str, KPipeline] = {}
+device = "cpu"
 ready = False
 
 
@@ -86,13 +90,25 @@ def encode(audio: np.ndarray, fmt: str) -> bytes:
 @app.on_event("startup")
 def load() -> None:
     def work() -> None:
-        global model, ready
+        global model, device, ready
         started = time.monotonic()
-        model = KModel(repo_id=REPO).to("cpu").eval()
+        torch.set_num_threads(max(1, min(CPU_THREADS, os.cpu_count() or 1)))
+        model = KModel(repo_id=REPO).eval()
+        if torch.cuda.is_available():
+            # Say one sentence on the GPU before trusting it: a GPU this build of torch can't drive fails here,
+            # and the CPU takes over.
+            try:
+                model.to("cuda")
+                speak("Ready.", PRELOAD[0] if PRELOAD else DEFAULT_VOICE, 1.0)
+                device = "cuda"
+            except Exception as error:
+                print(f"voice: the GPU can't be used ({type(error).__name__}); speaking on the CPU", flush=True)
+                pipelines.clear()
+                model.to("cpu")
         for voice in PRELOAD:
             speak("Ready.", voice, 1.0)
         ready = True
-        print(f"voice: ready in {time.monotonic() - started:.0f}s with {', '.join(PRELOAD)}", flush=True)
+        print(f"voice: ready in {time.monotonic() - started:.0f}s on {device} with {', '.join(PRELOAD)}", flush=True)
 
     # In the background, so the server answers "not ready" during the first start's downloads instead of nothing.
     threading.Thread(target=work, daemon=True).start()
@@ -102,7 +118,7 @@ def load() -> None:
 def health() -> dict[str, object]:
     if not ready:
         raise HTTPException(503, "loading the model")
-    return {"status": "ok", "model": REPO, "default_voice": DEFAULT_VOICE}
+    return {"status": "ok", "model": REPO, "default_voice": DEFAULT_VOICE, "device": device}
 
 
 @app.get("/v1/audio/voices")

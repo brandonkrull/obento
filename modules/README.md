@@ -31,7 +31,7 @@ Docker Compose only. These modules are for that machine, and the home server ref
 | `ollama` | Ollama on the GPU (port 11434): reading attached photos and scans, search by meaning (the same model as the home server's, so either answers), small models; `obento setup ollama` downloads `OLLAMA_MODELS` | |
 | `speech` | Speech-to-text for voice notes (port 11450): whisper.cpp built on the machine for its GPU (`SPEECH_CUDA_ARCH`) | |
 | `llm` | A large model with llama.cpp's server (port 11440), for pi and agents | `LLM_MODELS_DIR`, `LLM_ARGS` |
-| `voice` | Text-to-speech in English and Japanese (port 11460): the Kokoro model behind the OpenAI-compatible speech API, on the CPU; apps send text and get audio back | |
+| `voice` | Text-to-speech in English and Japanese (port 11460): the Kokoro model behind the OpenAI-compatible speech API, on the GPU; apps send text and get audio back | |
 
 Whatever modules are on, a model server also runs `status` (port 11400; `compose/models-status.yml`): its version
 and how its nightly update went, which the home server's `obento check` reads. The home server uses them through
