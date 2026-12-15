@@ -1,0 +1,23 @@
+# On a model server (OBENTO_ROLE=models), always: its status for the home server (scripts/models-updates.sh), the
+# version it runs and when it last updated, served read-only from status.json. Paths are relative to compose/
+# and settings come from the clone's .env.
+services:
+  status:
+    container_name: obento-status
+    image: ${OBENTO_IMAGE_STATUS:-busybox:1.37}
+    command: ["httpd", "-f", "-p", "8080", "-h", "/status"]
+    user: "65534:65534"
+    # Answers the home server over the tailnet; it says which obento version runs and which modules are on, so
+    # keep this machine off the internet like the models' ports.
+    ports:
+      - "${STATUS_PORT:-11400}:8080"
+    volumes:
+      - ${OBENTO_STATUS_DIR:?}:/status:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/status.json"]
+      interval: 1m
+      timeout: 5s
+    restart: unless-stopped

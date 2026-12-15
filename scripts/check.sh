@@ -350,6 +350,39 @@ check_model_server() {
   else result ok "Model server" "$MODEL_SERVER answers ($n)"; fi
 }
 
+# The model server's software (scripts/models-updates.sh there): it updates itself every night and says how that
+# went on STATUS_PORT. A warning when the last update failed or is days old, or a new version waits to start;
+# the versions here and there are shown, so the heartbeat tells the operator both.
+check_model_updates() {
+  [[ -n "${MODEL_SERVER:-}" ]] || return 0
+  local json now at result message mode commit applied behind here detail
+  if ! json="$(curl -sf -m 5 "http://$MODEL_SERVER:11400/status.json" 2>/dev/null)" \
+    || ! jq -e '.v == 1' >/dev/null 2>&1 <<<"$json"; then
+    result warn "Model updates" "$MODEL_SERVER doesn't say how its updates went: 'obento update && obento up' there"
+    return
+  fi
+  now="$(date +%s)"
+  IFS=$'\t' read -r mode commit applied behind at result message < <(jq -r '[.updates, .commit[0:7],
+    (.applied.commit // "")[0:7], .behind, (.last_update.at // 0), (.last_update.result // ""),
+    (.last_update.message // "")] | @tsv' <<<"$json")
+  here="$(head -1 /opt/obento/commit 2>/dev/null)"
+  detail="runs ${applied:-?}"
+  [[ -n "$here" && "$here" != unknown ]] && { [[ "${here:0:7}" == "$applied" ]] && detail+=", as here" || detail+=", here ${here:0:7}"; }
+  if [[ "$result" == failed ]]; then
+    result warn "Model updates" "$MODEL_SERVER: last update failed $(ago $(( now - at ))) ago ($message); $detail"
+  elif (( at == 0 )); then
+    result warn "Model updates" "$MODEL_SERVER has never updated with obento; $detail"
+  elif [[ "$mode" == auto ]] && (( now - at > 2 * 86400 )); then
+    result warn "Model updates" "$MODEL_SERVER last updated $(ago $(( now - at ))) ago: its nightly update isn't running; $detail"
+  elif [[ "$commit" != "$applied" ]]; then
+    result warn "Model updates" "$MODEL_SERVER has a new version it hasn't started ('obento up' there); $detail"
+  elif [[ "$mode" == manual ]] && (( behind > 0 )); then
+    result warn "Model updates" "$MODEL_SERVER is $behind changes behind (its updates are manual); $detail"
+  else
+    result ok "Model updates" "$MODEL_SERVER: $mode, checked $(ago $(( now - at ))) ago; $detail"
+  fi
+}
+
 # Server addresses: every IPv4 address of this machine (LAN and Tailscale), space-separated with spaces around.
 my_addrs() { echo " $(ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); printf "%s ", a[1]}')"; }
 
@@ -455,6 +488,7 @@ run_checks() {
   check_apps
   check_answers
   check_model_server
+  check_model_updates
   check_dns
   check_pool
   check_drives

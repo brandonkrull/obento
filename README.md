@@ -352,8 +352,9 @@ Drive replacement, restore tests and manual kernel updates are in the
 If there's another machine at home with an Nvidia GPU, obento can run models on it for the home server: reading
 the text in photos and scans attached to notes, search by meaning and voice notes for notes (faster than on the
 server's processor), and a large model for pi. On that machine it's a lighter install, run as you with Docker
-only (`OBENTO_ROLE=models`, settings from `models.env.example`, modules `ollama`, `speech`, `llm`); the home
-server needs one setting, `MODEL_SERVER`, and uses its own models again whenever that machine is off.
+only (`OBENTO_ROLE=models`, settings from `models.env.example`, modules `ollama`, `speech`, `llm`, `voice`). It
+updates itself every night, and the home server's `obento check` shows its version and how its last update went;
+the home server needs one setting, `MODEL_SERVER`, and uses its own models again whenever that machine is off.
 [RUNBOOK: Model server](docs/RUNBOOK.md#model-server-optional).
 
 ## Repository layout
