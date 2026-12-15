@@ -1328,6 +1328,7 @@ photos), and goes back to them whenever the model server is off, so nothing the 
 
 It's a lighter install than the home server: obento runs there from a clone, as you, with Docker Compose. No
 `install.sh`, root, system services, alerts or addresses; the machine can keep being used for other things. It
+keeps itself up to date (see "Updating" below) and tells the home server how that went. It
 needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia` runtime) and Tailscale.
 
 1. On the model server, clone obento and make its settings from `models.env.example`:
@@ -1354,8 +1355,12 @@ needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia`
    ```sh
    obento up              # the first time builds speech-to-text for the GPU (10-20 minutes)
    obento setup ollama    # the reading and search models (about 6 GB)
-   obento check           # each app answers
+   obento check           # each app answers, and how the last update went
    ```
+
+   The first `obento up` also sets up the nightly update (a timer of yours, `systemctl --user list-timers`). It
+   runs while you're logged out only with lingering on: `loginctl show-user $USER -p Linger` says `yes`, or
+   `sudo loginctl enable-linger $USER` once.
 
 3. On the home server, in `~/obento/.env`: `MODEL_SERVER=<the model server's Tailscale IP>` (and
    `PI_URL=http://<that IP>:11440/v1` for pi), remove `NOTES_OCR_URL` if it's set, then
@@ -1379,8 +1384,15 @@ default), `wav`, `aac`, `opus` or `flac`, and `speed` is 0.5 to 2. `VOICE_DEFAUL
 choose the voice used when none is named and the voices kept ready. Text is turned into audio in memory;
 neither is kept or logged.
 
-**Updating**: `obento update && obento up` on the model server (pulls this clone, rebuilds what changed);
-`obento upgrade` downloads newer images (Ollama, llama.cpp).
+**Updating**: the model server updates itself every night between 4 and 5 a.m.: it pulls this clone and, when
+something changed, runs `obento up`, which rebuilds what changed. A clone with changes of its own isn't updated;
+the update says so instead. `obento update && obento up` does the same by hand, and `obento upgrade` downloads
+newer images (Ollama, llama.cpp). `UPDATES=manual` in its `.env`, then `obento up`, turns the nightly update off.
+Each update and `obento up` write the version running and how the last update went to a small status page on
+port 11400 (the version, the modules on and off; nothing the models read or wrote). The home server's
+`obento check` reads it as "Model updates" and warns when an update failed, none has run for two days, or a new
+version waits to start, and shows both machines' versions. With a heartbeat set up, those results reach whoever
+looks after the server too, the same way as the other checks.
 **What leaves the home server**: attached photos and scans, the text of notes (to be indexed), voice notes'
 audio and text to be read aloud go to the model server to be processed, and nothing is kept there except the
 models. Its apps have no

@@ -170,6 +170,7 @@ portal_layout() {
 compose_files() {
   local m
   [[ "$(obento_role)" == home ]] && printf '%s\n' "$1/docker-compose.yml"
+  [[ "$(obento_role)" == models ]] && printf '%s\n' "$1/models-status.yml"
   for m in $(modules_on); do
     [[ -f "$MODULES_DIR/$m/compose.yml" ]] && printf '%s\n' "$MODULES_DIR/$m/compose.yml"
   done

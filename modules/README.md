@@ -33,7 +33,9 @@ Docker Compose only. These modules are for that machine, and the home server ref
 | `llm` | A large model with llama.cpp's server (port 11440), for pi and agents | `LLM_MODELS_DIR`, `LLM_ARGS` |
 | `voice` | Text-to-speech in English and Japanese (port 11460): the Kokoro model behind the OpenAI-compatible speech API, on the CPU; apps send text and get audio back | |
 
-The home server uses them through one setting, `MODEL_SERVER`. Search by meaning and voice notes fall back to the
+Whatever modules are on, a model server also runs `status` (port 11400; `compose/models-status.yml`): its version
+and how its nightly update went, which the home server's `obento check` reads. The home server uses them through
+one setting, `MODEL_SERVER`. Search by meaning and voice notes fall back to the
 home server's own models while the model server is off.
 
 Without `MODULES` in `.env`, the setup from before modules applies: `opencloud`, `ups` and `pi`, plus `domain` and
