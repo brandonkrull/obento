@@ -1,0 +1,35 @@
+# Text-to-speech on a model server (module voice, OBENTO_ROLE=models; see modules/README.md). Paths are relative
+# to compose/ and settings come from the clone's .env.
+services:
+  voice:
+    container_name: voice
+    image: obento-voice:local
+    build:
+      context: ../modules/voice
+    pull_policy: build
+    environment:
+      # The voice used when a request names none, and the voices loaded at the start so the first request for
+      # each language doesn't wait (Kokoro's names: af_heart is American English, jf_alpha is Japanese).
+      VOICE_DEFAULT: ${VOICE_DEFAULT:-af_heart}
+      VOICE_PRELOAD: ${VOICE_PRELOAD:-af_heart,jf_alpha}
+    # The first start downloads the model and the voices from Hugging Face (about 350 MB) into the volume; after
+    # that it starts without the internet. Text is turned into audio in memory and neither is kept or logged.
+    # Answers the home server over the tailnet; there's no password, so keep this machine off the internet.
+    ports:
+      - "${VOICE_PORT:-11460}:8080"
+    volumes:
+      - voice-models:/models
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10m
+    restart: unless-stopped
+
+volumes:
+  voice-models:
+    name: obento-voice-models
