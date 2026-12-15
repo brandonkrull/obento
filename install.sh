@@ -345,13 +345,16 @@ EOF
   rm -f /etc/obento/opencloud.env
 fi
 
-# The compose files obento uses: the core apps, each module's, then the override above.
+# The compose files obento uses: the core apps, each module's, then the override above. Each list replaces the
+# old one only once it's complete, so a failure here leaves the last good lists, never empty ones.
 {
   compose_files /opt/obento/compose | sed "s#^$REPO_DIR/modules#/opt/obento/modules#"
   (( ${#MODULE_COMPOSE_FILES[@]} )) && printf '%s\n' "${MODULE_COMPOSE_FILES[@]}"
   [[ -f /opt/obento/compose/docker-compose.override.yml ]] && echo /opt/obento/compose/docker-compose.override.yml
-} > /opt/obento/compose/files
-modules_on > /opt/obento/modules.on
+} > /opt/obento/compose/files.new
+modules_on > /opt/obento/modules.on.new
+mv /opt/obento/compose/files.new /opt/obento/compose/files
+mv /opt/obento/modules.on.new /opt/obento/modules.on
 
 obento-notify default "Bootstrap complete" "install.sh finished on $(hostname)"
 log "Done. Next: 'obento up' to start the apps (see docs/RUNBOOK.md)."

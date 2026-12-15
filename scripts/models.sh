@@ -15,6 +15,7 @@ source "$REPO_DIR/scripts/modules.sh"
 source "$REPO_DIR/scripts/models-updates.sh"
 load_env
 [[ "$(obento_role)" == models ]] || die "$ENV_FILE doesn't say OBENTO_ROLE=models."
+modules_valid
 
 usage() {
   cat <<'EOF'
