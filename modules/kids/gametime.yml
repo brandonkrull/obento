@@ -26,6 +26,13 @@ services:
       STORAGE_LOCAL_ROOT: /app/storage
       DATABASE_POOL_MAX: "5"
       TZ: ${TZ}
+      # With a model server (MODEL_SERVER, RUNBOOK "Model server"): notes for the parent on the dashboard, a
+      # summary of how each child is getting on and the text of what they said aloud, made by its small model
+      # and its speech-to-text. Nothing leaves the home network. Without one these are empty and the notes are
+      # off; the games are the same either way.
+      DIRECTOR_CHAT_BASE_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11434/v1}
+      DIRECTOR_CHAT_MODEL: ${NOTES_TAG_MODEL:-gemma4:e4b}
+      DIRECTOR_SPEECH_BASE_URL: ${MODEL_SERVER:+http://${MODEL_SERVER}:11450/v1}
     volumes:
       # Pack pictures and sounds, and the children's speaking recordings.
       - ${GAMETIME_DATA:-${SSD_DATA}/gametime}/storage:/app/storage
