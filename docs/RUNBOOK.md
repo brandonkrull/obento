@@ -1339,7 +1339,8 @@ needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia`
    ```
 
    In `~/obento/.env`, choose the modules (`MODULES=ollama,speech,llm`), set `SPEECH_CUDA_ARCH` for the GPU and,
-   for `llm`, `LLM_MODELS_DIR` and `LLM_ARGS`. `obento modules` lists them.
+   for `llm`, `LLM_MODELS_DIR` and `LLM_ARGS`. `obento modules` lists them. Add `voice` for text-to-speech (see
+   "Reading aloud" below).
 
    **Taking over apps that already run there** (an Ollama, a llama.cpp server): obento uses the same ports, so
    stop those first, without deleting their data: `docker compose -f <their file> rm -sf <service>`. Set
@@ -1362,10 +1363,27 @@ needs Docker with the NVIDIA Container Toolkit (`docker info` lists the `nvidia`
    Notes then also has a small model there (`gemma4:e4b`) read settled notes and suggest tags, to-dos and due
    dates, which you accept or reject in notes like the gardener's other suggestions.
 
+**Reading aloud** (module `voice`): text-to-speech in English and Japanese, for apps at home that speak. Add
+`voice` to `MODULES` on the model server, then `obento update && obento up`: the first time builds it (about 10
+minutes) and downloads the model and two voices (about 350 MB); `obento check` shows it once it answers. It runs
+on the CPU, where this model is already several times faster than speech. To hear it, from any machine on the
+tailnet:
+
+```sh
+curl -s http://<the model server's Tailscale IP>:11460/v1/audio/speech -H 'Content-Type: application/json' \
+  -d '{"input": "Hello from the model server.", "voice": "af_heart"}' -o hello.mp3
+```
+
+`"voice": "jf_alpha"` speaks Japanese; a voice's first letter is its language. `response_format` is `mp3` (the
+default), `wav`, `aac`, `opus` or `flac`, and `speed` is 0.5 to 2. `VOICE_DEFAULT` and `VOICE_PRELOAD` in `.env`
+choose the voice used when none is named and the voices kept ready. Text is turned into audio in memory;
+neither is kept or logged.
+
 **Updating**: `obento update && obento up` on the model server (pulls this clone, rebuilds what changed);
 `obento upgrade` downloads newer images (Ollama, llama.cpp).
-**What leaves the home server**: attached photos and scans, the text of notes (to be indexed) and voice notes'
-audio go to the model server to be processed, and nothing is kept there except the models. Its apps have no
+**What leaves the home server**: attached photos and scans, the text of notes (to be indexed), voice notes'
+audio and text to be read aloud go to the model server to be processed, and nothing is kept there except the
+models. Its apps have no
 password, so keep it on your tailnet or home network, never the internet.
 **Turning it off**: remove `MODEL_SERVER` on the home server and `obento up`; on the model server, `obento down`.
 

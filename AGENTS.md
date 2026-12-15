@@ -51,10 +51,10 @@ live settings.
 ## Model server
 
 A second, optional kind of machine: a GPU box at home that runs models for the home server (`OBENTO_ROLE=models`
-in its clone's `.env`, modules with `ROLE="models"`: `ollama`, `speech`, `llm`; RUNBOOK "Model server").
+in its clone's `.env`, modules with `ROLE="models"`: `ollama`, `speech`, `llm`, `voice`; RUNBOOK "Model server").
 `scripts/obento` hands off to `scripts/models.sh` there, which runs compose as the clone's owner: no
 `install.sh`, root or system services, so never add any to those modules. The home server reaches it by
-`MODEL_SERVER` on fixed ports (Ollama 11434, llama.cpp 11440, whisper 11450); keep those in step with
+`MODEL_SERVER` on fixed ports (Ollama 11434, llama.cpp 11440, whisper 11450, text-to-speech 11460); keep those in step with
 `modules/notes/compose.yml` and `scripts/check.sh`. Every feature using it needs a fallback or must wait
 quietly while it's off. The author's model server is shared with other work: change only obento's apps there.
 
