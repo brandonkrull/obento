@@ -376,13 +376,16 @@ Tailscale address, so they only work on devices signed into your tailnet.
 | Jellyfin | `https://media.home.example.com` |
 | AdGuard Home | `https://adblock.home.example.com` (`http://tamago:3000` also keeps working) |
 | Scrutiny | `https://drives.home.example.com` (`http://tamago:8080` also keeps working) |
-| Portal: every app on one page, with status lights, free space on the hard drives and the UPS battery | `https://home.example.com` |
+| Portal: the family's home screen, with every app, whether it's up, and how the home is doing (hard drives, UPS battery) | `https://home.example.com` |
 
 The `tamago.<tailnet>.ts.net` addresses stop working once you switch, so plan to update every device the same
 day (step 5).
 
 The names come from `HOSTS` in each module's `module.conf` (`HOST_<NAME>` in `.env` renames one); the
-portal's tiles from each module's `portal.yaml` ([modules/README.md](../modules/README.md)).
+portal's tiles from each module's `portal.yaml` ([modules/README.md](../modules/README.md)). The portal is
+an app built on the server (`modules/domain/portal/`), so the first `obento up` after turning on `domain`, or
+after the update that replaced the old portal, takes a few minutes while it builds; later ones reuse the build
+unless the portal changed.
 
 How it works: Traefik (the `traefik` app) answers those names on port 443 with one Let's Encrypt certificate
 for `*.home.example.com`. To get it, the server proves it owns the name through **deSEC**, a free DNS host with
@@ -1405,8 +1408,8 @@ password, so keep it on your tailnet or home network, never the internet.
 The `chat` module runs **Open WebUI** at `chat.<APPS_DOMAIN>`: a chat page for the models on the model server
 ("Model server" above), with its large model and Ollama's models to pick from, talking to it (speech-to-text on
 the model server), and documents dropped into a chat searched with the same model as notes. It also adds a
-**Models** strip to the portal, under the top row: each model (reading photos and scans, search by meaning,
-voice notes, the large model), whether it answers and how fast; hover for what it does for the family.
+**Models** area to the portal: each model (reading photos and scans, search by meaning, tags and to-dos,
+voice notes, the large model), what it does for the family and whether it answers.
 
 1. In `~/obento/.env` (with `MODEL_SERVER` set): add `chat` to `MODULES`, and `LARGE_MODEL_NAME` (the name
    the portal shows for the large model), then `obento update && obento up`.

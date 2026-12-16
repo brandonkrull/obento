@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Space on the hard drives (the ZFS pool) for the portal's Drives gauge, as JSON on
+Space on the hard drives (the ZFS pool) for the portal's line on how the home is doing, as JSON on
 http://127.0.0.1:3012/pool.json.
 
 Runs as obento-pool-status.service when the domain module is on. Each request asks ZFS, so it shows what
@@ -15,7 +15,7 @@ import json, subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ADDRESS = ("127.0.0.1", 3012)
-# Worst first: the gauge shows the worst health of any pool.
+# Worst first: the portal shows the worst health of any pool.
 HEALTH = ["FAULTED", "UNAVAIL", "SUSPENDED", "DEGRADED", "REMOVED", "OFFLINE", "ONLINE"]
 
 

@@ -36,21 +36,30 @@ services:
       - ${SSD_DATA}/traefik:/data
     restart: always
 
-  # The portal at https://<APPS_DOMAIN>: a tile per app with a status light (Homepage, gethomepage.dev).
-  # Its look is modules/domain/homepage, its tiles each module's portal.yaml; install.sh writes them to
-  # ${SSD_DATA}/portal.
+  # The portal at https://<APPS_DOMAIN>: the family's home screen, with every app, whether it's up, and how the
+  # home is doing. Built here from modules/domain/portal ('obento up' rebuilds it, from cache when nothing
+  # changed); its tiles come from each module's portal.yaml, which install.sh writes to generated/portal.
   portal:
     container_name: portal
-    image: ${OBENTO_IMAGE_PORTAL:-ghcr.io/gethomepage/homepage:latest}
-    network_mode: host                  # checks the apps on their localhost ports
+    image: obento-portal:local
+    build: ../modules/domain/portal
+    pull_policy: build
+    network_mode: host                  # checks the apps and the UPS and drive helpers on their localhost ports
     environment:
       HOSTNAME: 127.0.0.1               # only Traefik reaches it
       PORT: "3010"
-      HOMEPAGE_ALLOWED_HOSTS: ${APPS_DOMAIN:-}
-      HOMEPAGE_VAR_DOMAIN: ${APPS_DOMAIN:-}
-      # The portal's Models section (module chat): where the model server is, and the large model's name.
-      HOMEPAGE_VAR_MODEL_SERVER: ${MODEL_SERVER:-}
-      HOMEPAGE_VAR_LARGE_MODEL: ${LARGE_MODEL_NAME:-the model server's large model}
+      APPS_DOMAIN: ${APPS_DOMAIN:-}
+      PORTAL_TITLE: ${PORTAL_TITLE:-}
+      # The Models area (module chat): where the model server is, and the large model's name.
+      MODEL_SERVER: ${MODEL_SERVER:-}
+      LARGE_MODEL_NAME: ${LARGE_MODEL_NAME:-}
+      TZ: ${TZ:-}
+      NEXT_TELEMETRY_DISABLED: "1"
     volumes:
-      - ${SSD_DATA}/portal:/app/config
+      - ../generated/portal:/config:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
     restart: always

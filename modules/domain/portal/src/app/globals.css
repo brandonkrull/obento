@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/* The Obento look (site/src/app/globals.css, docs/BRAND-BRIEF.md "Visual direction"): warm paper, near-black ink,
+   one deep indigo accent used sparingly. Dark follows the device: the lacquered box. */
+:root {
+  color-scheme: light dark;
+  --paper: #f6f2ea;
+  --paper-deep: #efe9dd;
+  --card: #fbf9f4;
+  --card-hover: #f3eee4;
+  --ink: #1c1b18;
+  --ink-soft: #57534a;
+  --line: #ded6c6;
+  --accent: #2f3e6b;
+  --accent-soft: #e6e9f2;
+  --attention: #9b2c2c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1c1b18;
+    --paper-deep: #232120;
+    --card: #2a2824;
+    --card-hover: #35322d;
+    --ink: #f6f2ea;
+    --ink-soft: #cfc7ba;
+    --line: #3a3631;
+    --accent: #a9b4d6;
+    --accent-soft: #303547;
+    --attention: #eba79c;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-attention: var(--attention);
+  --font-sans: var(--font-inter), var(--font-inter-ext), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), var(--font-fraunces-ext), Georgia, serif;
+}
+
+/* Base rules sit in the base layer so utilities (outline-none on the search field) can still override them. */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--paper);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* Compartments sit inside the board's hairline frame: draw their focus ring inside, so it isn't clipped. */
+  .compartment:focus-visible {
+    outline-offset: -4px;
+    border-radius: 12px;
+  }
+
+  dialog::backdrop {
+    background: rgb(28 27 24 / 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .compartment,
+  .fade {
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+}

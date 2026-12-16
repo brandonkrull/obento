@@ -37,7 +37,7 @@ tailnet's name from the Tailscale admin console, and `home.example.com` stands f
 |---|---|---|
 | `opencloud` | Files synced across devices ([OpenCloud](https://opencloud.eu), a Google Drive replacement) | `https://tamago.<tailnet>.ts.net:9200`, or `https://files.<domain>` |
 | `ups` | Clean shutdown when a USB-connected UPS runs low, and power alerts | |
-| `domain` | Your own short addresses for every app, and a portal: one page with every app, whether it's up, and the server's CPU, memory, SSD, free space on the hard drives and UPS battery ([Homepage](https://gethomepage.dev)) | `https://<domain>` |
+| `domain` | Your own short addresses for every app, and a portal: the family's home screen with every app, whether it's up, and how the home is doing | `https://<domain>` |
 | `downloads` | A request page for shows and films, which are then downloaded from Usenet into Jellyfin's library with subtitles (Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr); needs `domain` | `https://requests.<domain>` and friends |
 | `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), copied every 5 minutes and never deleted from: read it in any mail app or in [Roundcube](https://roundcube.net), which also writes and answers mail from your own accounts ([Postfix](https://www.postfix.org) sends it through each account's provider) ([Dovecot](https://www.dovecot.org), [imapsync](https://imapsync.lamiral.info)); each account added with one command, `sudo obento mail add`; needs `domain` | `https://mail.<domain>`, IMAP at `mail.<domain>:993` |
 | `proton` | Keeps the mail archive current for email that moved to Proton Mail, through [Proton Mail Bridge](https://proton.me/mail/bridge) on the server (a paid Proton plan); needs `mail` | |
@@ -189,7 +189,7 @@ on. Each module is one folder under [modules/](modules/README.md), which also ex
 | `share` | Funnel allowed for the server in the tailnet policy | [RUNBOOK "Share links for people without Tailscale"](docs/RUNBOOK.md#share-links-for-people-without-tailscale-optional), including Immich's External Domain |
 | `support` | | [RUNBOOK "Support access"](docs/RUNBOOK.md#support-access-optional), with a tailnet policy template |
 | `kids` | `domain` | [RUNBOOK "Kids' page"](docs/RUNBOOK.md#kids-page-optional): the kids' own page at `kids.`, with Pip's shell (typing games, a little shell) and Gametime (learning games, a parent dashboard) |
-| `chat` | `domain`, a [model server](#a-model-server-models-on-a-gpu-at-home) | [RUNBOOK "Chat"](docs/RUNBOOK.md#chat-optional-with-a-model-server): Open WebUI at `chat.`, and a Models strip on the portal |
+| `chat` | `domain`, a [model server](#a-model-server-models-on-a-gpu-at-home) | [RUNBOOK "Chat"](docs/RUNBOOK.md#chat-optional-with-a-model-server): Open WebUI at `chat.`, and a Models area on the portal |
 
 ### domain: your own web addresses and a portal
 
@@ -204,8 +204,12 @@ What it adds:
 - **Traefik**, one more app, which answers every name on port 443 and sends it to the right app. Each
   module declares its names (`HOSTS` in its `module.conf`); rename one in `.env` with `HOST_<NAME>`, for
   example `HOST_REQUESTS=ask` for `ask.home.example.com`.
-- **A portal** at `https://home.example.com` with a tile per app and a status light, plus the hard drives' free space and the UPS battery
-  (`modules/domain/homepage/`; `PORTAL_TITLE` and `PORTAL_LOGO` in `.env` add your own name and image).
+- **A portal** at `https://home.example.com`, the family's home screen: the family's apps, each with whether it's
+  up; one line on how the home is doing (the hard drives' free space, the UPS battery, anything that needs
+  attention); quick search with ⌘K (Ctrl+K) to jump to any app; and an owner's corner, "Looking after it", with
+  ad blocking, drive health and the downloads apps. It's built on the server from `modules/domain/portal/`;
+  `PORTAL_TITLE` in `.env` puts your own name on it. (`PORTAL_LOGO`, an image for the old portal, is no longer
+  used.)
 - **One Let's Encrypt certificate** for `home.example.com` and `*.home.example.com`, renewed automatically. To
   get it, the server proves it owns the name through **[deSEC](https://desec.io)**, a free DNS host with an API.
 
@@ -372,9 +376,9 @@ compose/docker-compose.yml the core apps
 compose/versions.env       optional: exact app versions for every server ('obento version --freeze')
 modules/                   the optional parts, one folder each (README.md: what a module holds)
   core/                    always on: the core apps' addresses and portal tiles
-  domain/                  Traefik, the portal (homepage/: its look)
+  domain/                  Traefik, the portal (portal/: the home screen app, built on the server)
   opencloud/               OpenCloud
-  ups/                     NUT config, UPS alerts, the battery gauge's source
+  ups/                     NUT config, UPS alerts, the portal's battery reading
   downloads/               Seerr, Sonarr, Radarr, Prowlarr, SABnzbd, Bazarr; setup.sh connects them
   pi/                      the pi coding agent and Node.js
   mail/                    the mail archive: Dovecot, Roundcube, the sync; mail.sh is 'obento mail add|list'
@@ -384,7 +388,7 @@ modules/                   the optional parts, one folder each (README.md: what 
   shell/                   the shell prompt (starship.toml) and tools (bashrc)
   share/                   Immich Public Proxy and its Tailscale Funnel (the public share-links page)
   support/                 the support account: support.sh (obento support), session recording, tailnet policy template
-  chat/                    Open WebUI with the model server's models, and the portal's Models strip
+  chat/                    Open WebUI with the model server's models, and the portal's Models area
   ollama/, speech/, llm/   on a model server: Ollama, whisper.cpp built for the GPU (Dockerfile), llama.cpp
 scripts/
   obento                   manage the apps: obento up|down|stop|restart|status|check|logs|update|upgrade|version|modules|setup|mail|...

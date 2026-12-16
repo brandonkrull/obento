@@ -8,7 +8,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `core` | Always on: Immich, Vaultwarden, Jellyfin, AdGuard Home, Scrutiny (`compose/docker-compose.yml`) | |
 | `domain` | Your own web addresses (`photos.<APPS_DOMAIN>`, ...) through Traefik, and the portal at `<APPS_DOMAIN>` | `APPS_DOMAIN`, `DESEC_TOKEN` |
 | `opencloud` | Files synced across devices (OpenCloud, a Google Drive replacement) | |
-| `ups` | A UPS on USB: clean shutdown on low battery, power alerts, the portal's battery gauge | |
+| `ups` | A UPS on USB: clean shutdown on low battery, power alerts, the battery on the portal | |
 | `downloads` | Automatic TV and film downloads: Seerr, Sonarr, Radarr, Prowlarr, SABnzbd (Usenet), and subtitles with Bazarr | `domain` |
 | `pi` | The pi coding agent on the server, with Node.js 22, using your own model server | `PI_URL`, `PI_MODEL` |
 | `mail` | A searchable archive of every Gmail account in the family (and other IMAP accounts), kept current every 5 minutes, read in any mail app or Roundcube at `mail.<APPS_DOMAIN>`, where people also write mail from their own accounts; `sudo obento mail add` adds an account | `domain` |
@@ -16,7 +16,7 @@ The optional parts of the setup, one folder each. `MODULES` in `.env` says which
 | `share` | A public page for Immich share links, and nothing else, so people without Tailscale (grandparents) can open them: [Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy) on the internet through Tailscale Funnel, or your own tunnel | Funnel allowed in the tailnet policy, or `SHARE_TUNNEL=none` and `SHARE_PUBLIC_URL` |
 | `support` | A support account for whoever looks after the server, off until the family runs `sudo obento support on [hours]`, with every session recorded (`sudo obento support log`) | `OPERATOR_USER` (default `obento-support`) |
 | `notes` | Notes at `notes.<APPS_DOMAIN>`: nori, the owner's block-based notes app (linked pages, backlinks, undo), built on the server from a clone, with search by meaning from a small model on the server; `sudo obento setup notes` downloads the model and sets the password | `domain`, `NOTES_SOURCE` |
-| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, a small model for titles and search queries (`sudo obento setup chat --models`), reading and writing notes when they're on (`sudo obento setup chat`), searching, reading and writing one person's mail with their own token (`--mail <person>`), and a Models strip on the portal under the top row: each model, what it's used for, whether it answers and how fast | `domain`, `MODEL_SERVER` |
+| `chat` | Chat at `chat.<APPS_DOMAIN>` (Open WebUI) with the model server's models, a small model for titles and search queries (`sudo obento setup chat --models`), reading and writing notes when they're on (`sudo obento setup chat`), searching, reading and writing one person's mail with their own token (`--mail <person>`), and a Models area on the portal: each model, what it's used for and whether it answers | `domain`, `MODEL_SERVER` |
 | `kids` | The kids' page at `kids.<APPS_DOMAIN>`, kept off the adults' portal, with what's for them at paths under it: Pip's shell at `/pip/`, a tiny shell and typing games with Pip the cat (`kids/kids-typing`, the program a Raspberry Pi can also run as a child's login shell), and Gametime at `/gametime/`, the owner's learning game (math, reading, Japanese) with a parent dashboard and its own Postgres, fetched from its private repository by `obento update` with a deploy key; `sudo obento setup kids` sets Gametime's parent login and loads the lessons | `domain` |
 | `shell` | A nicer terminal: the Starship prompt, fuzzy history (fzf), `z` (zoxide), `ls` and `cat` with colours (eza, bat) | |
 
@@ -62,13 +62,39 @@ Everything is optional except `module.conf`.
 
 | File | What it is | Used by |
 |---|---|---|
-| `module.conf` | `DESCRIPTION`, `ROLE` (`models` for a model server's module; home server otherwise), `CHECK` (`<app>:<url>` a model server's `obento check` asks), `NEEDS` (other modules), `HOSTS` (`<name>:<app>:<localhost port>[:<path>]`; `@` is `APPS_DOMAIN` itself; with a path such as `/pip`, the app answers only under it, with the path kept, and another app can answer the rest of that address), `TCP_HOSTS` (`<name>:<app>:<Traefik entrypoint>:<localhost port>` for addresses that aren't web pages, with TLS added by Traefik; the entrypoint is in `modules/domain/compose.yml`), `SERVE` (Tailscale serve `<https port>:<local port>` without `domain`), `PORTAL_LAYOUT` (`<group>:<columns>` for a new portal group) | `scripts/modules.sh` |
+| `module.conf` | `DESCRIPTION`, `ROLE` (`models` for a model server's module; home server otherwise), `CHECK` (`<app>:<url>` a model server's `obento check` asks), `NEEDS` (other modules), `HOSTS` (`<name>:<app>:<localhost port>[:<path>]`; `@` is `APPS_DOMAIN` itself; with a path such as `/pip`, the app answers only under it, with the path kept, and another app can answer the rest of that address), `TCP_HOSTS` (`<name>:<app>:<Traefik entrypoint>:<localhost port>` for addresses that aren't web pages, with TLS added by Traefik; the entrypoint is in `modules/domain/compose.yml`), `SERVE` (Tailscale serve `<https port>:<local port>` without `domain`) | `scripts/modules.sh` |
 | `compose.yml` | The module's apps. Added after `compose/docker-compose.yml`, so paths are relative to `compose/` and `${...}` settings come from the same `.env`. Write each image as `${OBENTO_IMAGE_<SERVICE>:-<image:tag>}` (service name in capitals, `-` as `_`), so `compose/versions.env` can pin it | `obento` |
-| `Dockerfile` | An app built on the server instead of downloaded (`build:` in `compose.yml`, with `pull_policy: never` so `obento upgrade` never fetches an image of that name) | `obento up` |
+| `Dockerfile` | An app built on the server instead of downloaded (`build:` in `compose.yml`, with an image name no registry has, such as `obento-<name>:local`). `pull_policy: build` rebuilds it on every `obento up`, from cache when nothing changed (the portal, kids, notes); `pull_policy: never` with a fixed tag builds it once, when that tag is missing (mail, proton). Either way `obento upgrade` never fetches an image of that name, and `obento version --freeze` leaves it out | `obento up` |
 | `install.sh` | Server setup for the module (folders, config files, system services), sourced by `install.sh` with its helpers (`install_conf`, `restart_if_stale`, `log`, `warn`, `host_name`, `module_on`); `MODULE_DIR` is the installed copy of the folder. It can add compose files that apply only once something is ready to `MODULE_COMPOSE_FILES` (the kids module adds `gametime.yml` once it has fetched Gametime) | `install.sh` |
-| `portal.yaml` | Portal tiles, as Homepage groups. Groups with the same name are merged, in module order (core first). In links, `@<name>@` becomes the address name | `domain` |
+| `portal.yaml` | The module's tiles on the portal: a list, one entry per tile, in the format below. `install.sh` joins the lists of the modules that are on, in module order (core first), into `/opt/obento/generated/portal/tiles.yaml` | `domain` |
 | `setup.sh` | Connects the module's apps once they run (`sudo obento setup <module>`); safe to re-run | `obento setup` |
 | `off.sh` | Undoes what the module opened to others while the module is off (sourced by `install.sh` like `install.sh`, on every run, so it must change nothing on a server that never had the module) | `install.sh` |
+
+### `portal.yaml`
+
+```yaml
+- name: Photos                # what the family calls it (required)
+  host: "@photos@"            # the address name: @<key>@ from HOSTS, renamed by HOST_<NAME>
+  app: Immich
+  about: Every photo and video, backed up from your phones
+  icon: photos
+  area: family
+  size: large
+  check: http://127.0.0.1:2283
+```
+
+| Key | What it is |
+|---|---|
+| `name` | The tile's name in family words ("Films and TV", not "Jellyfin"). Required |
+| `host` | The first label of the app's address, written `"@<key>@"`; the tile links to `https://<host>.<APPS_DOMAIN>` |
+| `href` | Instead of `host`, a full address; `{{DOMAIN}}` becomes `APPS_DOMAIN`. With neither, the tile isn't a link |
+| `app` | The software's name, shown small (Immich) |
+| `about` | One plain line on what it's for; `{{LARGE_MODEL}}` becomes `LARGE_MODEL_NAME` |
+| `icon` | One of `photos`, `passwords`, `films`, `files`, `mail`, `notes`, `chat`, `adblock`, `drives`, `requests`, `tv`, `movies`, `downloads`, `indexers`, `subtitles`, `model` |
+| `area` | `family` (everyone's apps), `care` (the owner's corner, "Looking after it") or `models` (module chat) |
+| `group` | Optional label that keeps tiles together inside `care`, such as `Downloads` |
+| `size` | `large` for the one big tile (Photos) |
+| `check` | The address the portal asks from the server for the status light; `{{MODEL_SERVER}}` becomes `MODEL_SERVER` |
 
 To add a module: make the folder, pick free ports (`ss -ltn` on the server; see AGENTS.md), add the module to
 the table above and to `.env.example`, and check it with and without the module on (AGENTS.md "Verify before

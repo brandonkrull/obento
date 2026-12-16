@@ -1,7 +1,8 @@
-# The Files tile on the portal (domain module).
-- Family:
-    - Files:
-        icon: mdi-cloud-outline
-        href: https://@files@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: OpenCloud, files on every device
-        siteMonitor: http://127.0.0.1:9201
+# The Files tile on the home screen (domain module; format in modules/README.md).
+- name: Files
+  host: "@files@"
+  app: OpenCloud
+  about: Your files on every device
+  icon: files
+  area: family
+  check: http://127.0.0.1:9201
