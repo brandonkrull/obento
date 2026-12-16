@@ -1,31 +1,40 @@
-# Chat and the portal's Models strip (domain module). The Models tiles are hidden: custom.js draws them as a thin
-# strip under the top row, with what each is used for (the description) and whether it answers (siteMonitor,
-# checked from this server). A tile's href makes its item a link.
-- Family:
-    - Chat:
-        icon: mdi-chat-processing-outline
-        href: https://@chat@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Open WebUI, with the models at home
-        siteMonitor: http://127.0.0.1:3014/health
-- Models:
-    - Reading photos and scans:
-        icon: mdi-text-recognition
-        description: OCRia-1 · text in attached photos, scans
-        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
-    - Search by meaning:
-        icon: mdi-magnify-expand
-        description: nomic-embed-text · finds notes by meaning
-        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
-    - Tags and to-dos:
-        icon: mdi-tag-text-outline
-        description: Gemma 4 E4B · suggests tags, to-dos, due dates
-        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11434/api/version
-    - Voice notes:
-        icon: mdi-microphone-message
-        description: Whisper large-v3-turbo · voice notes, Chat
-        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11450/
-    - Large model:
-        icon: mdi-brain
-        href: https://@chat@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: "{{HOMEPAGE_VAR_LARGE_MODEL}} · Chat and pi"
-        siteMonitor: http://{{HOMEPAGE_VAR_MODEL_SERVER}}:11440/health
+# Chat's tile and the home screen's Models area (domain module; format in modules/README.md). The models have
+# no address of their own except the large model, which is used in Chat; their check goes to the model server
+# ({{MODEL_SERVER}}), and {{LARGE_MODEL}} is LARGE_MODEL_NAME, both filled in by the portal.
+- name: Chat
+  host: "@chat@"
+  app: Open WebUI
+  about: Chat with the models at home
+  icon: chat
+  area: family
+  check: http://127.0.0.1:3014/health
+- name: Reading photos and scans
+  app: OCRia-1
+  about: Reads the text in attached photos and scans
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Search by meaning
+  app: nomic-embed-text
+  about: Finds notes by what they mean
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Tags and to-dos
+  app: Gemma 4 E4B
+  about: Suggests tags, to-dos and due dates
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Voice notes
+  app: Whisper large-v3-turbo
+  about: Turns voice notes and Chat into text
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11450/
+- name: Large model
+  host: "@chat@"
+  about: "{{LARGE_MODEL}}, for Chat and pi"
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11440/health

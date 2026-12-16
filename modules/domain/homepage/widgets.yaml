@@ -1,6 +1,0 @@
-- resources:
-    cpu: true
-    memory: true
-    disk: /
-    cputemp: true
-    uptime: true

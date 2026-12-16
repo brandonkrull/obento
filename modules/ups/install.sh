@@ -12,7 +12,7 @@ else
   warn "NUT will start once the UPS USB cable is connected."
 fi
 
-# The portal's battery gauge reads the UPS from here (127.0.0.1:3011), so only with the domain module.
+# The portal reads the UPS battery from here (127.0.0.1:3011), so only with the domain module.
 install_conf 644 root "$MODULE_DIR/obento-ups-status.service" /etc/systemd/system/obento-ups-status.service
 systemctl daemon-reload
 if module_on domain; then

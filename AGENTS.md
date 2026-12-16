@@ -6,7 +6,8 @@ procedures; this file covers how to change it safely.
 ## What this is
 
 Bash, Docker Compose and config files that turn one Ubuntu Server 24.04 machine into a family home server
-(Immich, Vaultwarden, OpenCloud, Jellyfin, AdGuard Home, Scrutiny, a portal), with ZFS, alerts, snapshots and
+(Immich, Vaultwarden, OpenCloud, Jellyfin, AdGuard Home, Scrutiny, and a portal: a small Next.js app in
+`modules/domain/portal/`, built on the server), with ZFS, alerts, snapshots and
 backups. The author's server is named `tamago`; the command that manages the apps is `obento`. Don't confuse
 the two: `tamago` in docs is a hostname (`ssh tamago`, `tamago.<tailnet>.ts.net`), `obento up` is the CLI.
 
@@ -119,9 +120,9 @@ it's the only thing obento ever puts on the internet, and only when the owner tu
 | 1143 | Dovecot IMAP without TLS, for Traefik and the Takeout import (127.0.0.1 only; mail module) |
 | 2283 | Immich |
 | 3000 | AdGuard admin |
-| 3010 | portal (127.0.0.1 only) |
-| 3011 | UPS battery for the portal, `modules/ups/ups-status.py` (127.0.0.1 only) |
-| 3012 | Hard drive (pool) space for the portal, `scripts/pool-status.py` (127.0.0.1 only) |
+| 3010 | portal, the home screen app built from `modules/domain/portal` (127.0.0.1 only) |
+| 3011 | UPS battery, read by the portal app, `modules/ups/ups-status.py` (127.0.0.1 only) |
+| 3012 | Hard drive (pool) space, read by the portal app, `scripts/pool-status.py` (127.0.0.1 only) |
 | 3013 | Immich Public Proxy, the share-links page (127.0.0.1 only; module share publishes it on the internet as `<ts.net name>:10000` with Tailscale Funnel) |
 | 3014 | Open WebUI, chat with the model server's models (127.0.0.1 only; module chat) |
 | 3015 | Pip's shell, kids-typing behind ttyd, under `/pip` (127.0.0.1 only; module kids) |
@@ -169,6 +170,8 @@ without asking.
   variables set inline (for example `APPS_DOMAIN=home.example.com SSD_DATA=/srv ...`); try with and without the
   modules.
 - YAML: parse it (`ruby -ryaml -e 'YAML.load_file(ARGV[0])' file`).
+- The portal app: `npm test` and `docker build .` in `modules/domain/portal`; after a `portal.yaml` change, run
+  `write_portal_services` against a temporary file and parse the result.
 - Logic that runs as root: extract it and run it against temporary paths or with the root-only step replaced
   by `echo`, on the server if it depends on the server's state.
 - After the user applies a change, check the result yourself (timers, `curl` the addresses, certificates,

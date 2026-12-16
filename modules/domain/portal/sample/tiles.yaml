@@ -1,0 +1,143 @@
+# A sample tiles.yaml, as install.sh writes it for a home with every module on (domain, opencloud, ups, chat,
+# downloads, mail, notes). Used for local runs (AGENTS.md); the stubs answer on these check addresses.
+- name: Photos
+  host: "photos"
+  app: Immich
+  about: Every photo and video, backed up from your phones
+  icon: photos
+  area: family
+  size: large
+  check: http://127.0.0.1:2283
+- name: Passwords
+  host: "passwords"
+  app: Vaultwarden
+  about: Passwords for the Bitwarden apps
+  icon: passwords
+  area: family
+  check: http://127.0.0.1:8222
+- name: Films and TV
+  host: "media"
+  app: Jellyfin
+  about: Films, shows and music to watch anywhere
+  icon: films
+  area: family
+  check: http://127.0.0.1:8096
+- name: Ad blocking
+  host: "adblock"
+  app: AdGuard Home
+  about: Keeps ads and trackers off the home network
+  icon: adblock
+  area: care
+  check: http://127.0.0.1:3000
+- name: Drive health
+  host: "drives"
+  app: Scrutiny
+  about: How each drive is holding up
+  icon: drives
+  area: care
+  check: http://127.0.0.1:8080
+- name: Chat
+  host: "chat"
+  app: Open WebUI
+  about: Chat with the models at home
+  icon: chat
+  area: family
+  check: http://127.0.0.1:3014/health
+- name: Reading photos and scans
+  app: OCRia-1
+  about: Reads the text in attached photos and scans
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Search by meaning
+  app: nomic-embed-text
+  about: Finds notes by what they mean
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Tags and to-dos
+  app: Gemma 4 E4B
+  about: Suggests tags, to-dos and due dates
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11434/api/version
+- name: Voice notes
+  app: Whisper large-v3-turbo
+  about: Turns voice notes and Chat into text
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11450/
+- name: Large model
+  host: "chat"
+  about: "{{LARGE_MODEL}}, for Chat and pi"
+  icon: model
+  area: models
+  check: http://{{MODEL_SERVER}}:11440/health
+- name: Requests
+  host: "requests"
+  app: Seerr
+  about: Ask for a show or film
+  icon: requests
+  area: family
+  check: http://127.0.0.1:5055
+- name: TV shows
+  host: "tv"
+  app: Sonarr
+  about: Finds new episodes
+  icon: tv
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:8989
+- name: Movies
+  host: "movies"
+  app: Radarr
+  about: Finds the films that were asked for
+  icon: movies
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:7878
+- name: Downloader
+  host: "downloads"
+  app: SABnzbd
+  about: Downloads them from Usenet
+  icon: downloads
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:8085
+- name: Indexers
+  host: "indexers"
+  app: Prowlarr
+  about: Where the downloads are looked up
+  icon: indexers
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:9696
+- name: Subtitles
+  host: "subtitles"
+  app: Bazarr
+  about: Subtitles for everything downloaded
+  icon: subtitles
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:6767
+- name: Mail archive
+  host: "mail"
+  app: Roundcube
+  about: Every email, kept and searchable
+  icon: mail
+  area: family
+  check: http://127.0.0.1:8090
+- name: Notes
+  host: "notes"
+  app: nori
+  about: Linked notes, searchable by meaning
+  icon: notes
+  area: family
+  check: http://127.0.0.1:7171/api/session
+- name: Files
+  host: "files"
+  app: OpenCloud
+  about: Your files on every device
+  icon: files
+  area: family
+  check: http://127.0.0.1:9201

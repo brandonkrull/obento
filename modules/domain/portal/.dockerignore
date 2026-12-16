@@ -1,0 +1,10 @@
+# Only what the build needs goes into the image (Dockerfile).
+node_modules
+.next
+sample
+**/*.test.ts
+vitest.config.ts
+eslint.config.mjs
+AGENTS.md
+*.tsbuildinfo
+next-env.d.ts

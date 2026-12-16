@@ -1,32 +1,49 @@
-# The Downloads row on the portal (domain module).
-- Downloads:
-    - Requests:
-        icon: jellyseerr.png
-        href: https://@requests@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Seerr, ask for a show or film
-        siteMonitor: http://127.0.0.1:5055
-    - TV shows:
-        icon: sonarr.png
-        href: https://@tv@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Sonarr
-        siteMonitor: http://127.0.0.1:8989
-    - Movies:
-        icon: radarr.png
-        href: https://@movies@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Radarr
-        siteMonitor: http://127.0.0.1:7878
-    - Downloader:
-        icon: sabnzbd.png
-        href: https://@downloads@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: SABnzbd, Usenet
-        siteMonitor: http://127.0.0.1:8085
-    - Indexers:
-        icon: prowlarr.png
-        href: https://@indexers@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Prowlarr
-        siteMonitor: http://127.0.0.1:9696
-    - Subtitles:
-        icon: bazarr.png
-        href: https://@subtitles@.{{HOMEPAGE_VAR_DOMAIN}}
-        description: Bazarr
-        siteMonitor: http://127.0.0.1:6767
+# The downloads tiles (domain module; format in modules/README.md): Requests is for the whole family, so it sits
+# on the board; the tools behind it are in the owner's corner.
+- name: Requests
+  host: "@requests@"
+  app: Seerr
+  about: Ask for a show or film
+  icon: requests
+  area: family
+  check: http://127.0.0.1:5055
+- name: TV shows
+  host: "@tv@"
+  app: Sonarr
+  about: Finds new episodes
+  icon: tv
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:8989
+- name: Movies
+  host: "@movies@"
+  app: Radarr
+  about: Finds the films that were asked for
+  icon: movies
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:7878
+- name: Downloader
+  host: "@downloads@"
+  app: SABnzbd
+  about: Downloads them from Usenet
+  icon: downloads
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:8085
+- name: Indexers
+  host: "@indexers@"
+  app: Prowlarr
+  about: Where the downloads are looked up
+  icon: indexers
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:9696
+- name: Subtitles
+  host: "@subtitles@"
+  app: Bazarr
+  about: Subtitles for everything downloaded
+  icon: subtitles
+  area: care
+  group: Downloads
+  check: http://127.0.0.1:6767

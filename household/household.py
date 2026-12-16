@@ -537,7 +537,7 @@ def cmd_init(args):
     example = (Path(__file__).parent / "intake.example.toml").read_text()
     carried = ("POOL_WARN_PCT", "IMMICH_UPLOAD_LOCATION", "IMMICH_DB_LOCATION", "VAULTWARDEN_DATA",
                "OPENCLOUD_DATA", "MEDIA_LOCATION", "MAIL_LOCATION", "OPENCLOUD_APP_TOKENS", "SUBTITLE_LANGUAGES",
-               "PORTAL_TITLE", "PORTAL_LOGO")
+               "PORTAL_TITLE")
     extras = {k: v for k, v in env.items()
               if v and (k in carried or (EXTRA_KEY.match(k) and k != "COMPOSE_PROFILES"))}
     env_table = "\n".join(f"{k} = {toml_str(v) if isinstance(v, str) else json.dumps(v)}" for k, v in extras.items())

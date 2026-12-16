@@ -40,7 +40,7 @@ module_on() { modules_on | grep -qx "$1"; }
 # module_conf <module> <VAR>: a setting from modules/<module>/module.conf.
 module_conf() {
   # shellcheck disable=SC2034  # defaults for what module.conf may set
-  ( HOSTS="" TCP_HOSTS="" NEEDS="" SERVE="" PORTAL_LAYOUT="" ROLE="" CHECK=""
+  ( HOSTS="" TCP_HOSTS="" NEEDS="" SERVE="" ROLE="" CHECK=""
     # shellcheck disable=SC1090
     source "$MODULES_DIR/$1/module.conf"
     printf '%s' "${!2:-}" )
@@ -141,8 +141,8 @@ write_routes() {
   } > "$1"
 }
 
-# write_portal_services <file>: the portal's tiles from each module's portal.yaml, merged by group in module
-# order (core first). In hrefs, @<key>@ becomes that address's name.
+# write_portal_services <file>: the home screen's tiles (tiles.yaml, read by the portal app): the lists in each
+# module's portal.yaml, joined in module order (core first), without comments. @<key>@ becomes that address's name.
 write_portal_services() {
   local m files=() key
   for m in $(modules_on); do
@@ -150,25 +150,14 @@ write_portal_services() {
   done
   {
     printf '# Written by install.sh from the portal.yaml of each module that is on; edits are overwritten.\n'
-    awk '
-      /^#/ || /^[[:space:]]*$/ { next }
-      /^- [^ ].*:[[:space:]]*$/ { group = $0; if (!(group in seen)) { seen[group] = 1; order[++n] = group }; next }
-      { body[group] = body[group] $0 "\n" }
-      END { for (i = 1; i <= n; i++) printf "%s\n%s", order[i], body[order[i]] }
-    ' "${files[@]}"
+    if (( ${#files[@]} )); then
+      grep -hv -e '^[[:space:]]*#' -e '^[[:space:]]*$' "${files[@]}" || true
+    fi
   } > "$1"
+  # No tiles at all is still a list.
+  grep -qv '^#' "$1" || printf '[]\n' >> "$1"
   for key in $(grep -o '@[a-z0-9-]*@' "$1" | sort -u | tr -d @); do
     sed -i.bak "s/@$key@/$(host_name "$key")/g" "$1" && rm -f "$1.bak"
-  done
-}
-
-# portal_layout: the layout lines modules add to the portal's settings.yaml (PORTAL_LAYOUT="Group:columns").
-portal_layout() {
-  local m entry
-  for m in $(modules_on); do
-    for entry in $(module_conf "$m" PORTAL_LAYOUT); do
-      printf '  %s:\n    style: row\n    columns: %s\n' "${entry%%:*}" "${entry##*:}"
-    done
   done
 }
 
