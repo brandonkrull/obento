@@ -5,7 +5,7 @@
 import type { Area, Tile } from "./types";
 
 /** Family tiles by icon key, most used first; anything else follows in file order. */
-export const FAMILY_ORDER: readonly string[] = ["photos", "files", "notes", "mail", "chat", "passwords", "films"];
+export const FAMILY_ORDER: readonly string[] = ["photos", "files", "notes", "mail", "chat", "passwords", "films", "requests"];
 
 export function inArea<T extends Tile>(tiles: readonly T[], area: Area): T[] {
   return tiles.filter((tile) => tile.area === area);

@@ -78,8 +78,7 @@
   app: Seerr
   about: Ask for a show or film
   icon: requests
-  area: care
-  group: Downloads
+  area: family
   check: http://127.0.0.1:5055
 - name: TV shows
   host: "tv"

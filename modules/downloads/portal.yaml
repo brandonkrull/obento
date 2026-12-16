@@ -1,11 +1,11 @@
-# The Downloads tiles in the home screen's owner's corner (domain module; format in modules/README.md).
+# The downloads tiles (domain module; format in modules/README.md): Requests is for the whole family, so it sits
+# on the board; the tools behind it are in the owner's corner.
 - name: Requests
   host: "@requests@"
   app: Seerr
   about: Ask for a show or film
   icon: requests
-  area: care
-  group: Downloads
+  area: family
   check: http://127.0.0.1:5055
 - name: TV shows
   host: "@tv@"

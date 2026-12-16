@@ -19,7 +19,7 @@ describe("parseTiles", () => {
   it("reads the sample file as install.sh writes it", () => {
     const tiles = ok(readFileSync(new URL("../../sample/tiles.yaml", import.meta.url), "utf8"));
     expect(tiles.filter((tile) => tile.area === "family").map((tile) => tile.name)).toEqual([
-      "Photos", "Passwords", "Films and TV", "Chat", "Mail archive", "Notes", "Files",
+      "Photos", "Passwords", "Films and TV", "Chat", "Requests", "Mail archive", "Notes", "Files",
     ]);
     const photos = tiles[0];
     expect(photos).toMatchObject({ id: "family-photos", href: "https://photos.home.example.com", app: "Immich", size: "large", check: "http://127.0.0.1:2283" });
@@ -27,7 +27,7 @@ describe("parseTiles", () => {
     expect(large).toMatchObject({ app: null, href: "https://chat.home.example.com", about: "the model server's large model, for Chat and pi", check: "http://10.0.0.5:11440/health" });
     const voice = tiles.find((tile) => tile.name === "Voice notes");
     expect(voice?.href).toBeNull();
-    expect(tiles.filter((tile) => tile.group === "Downloads")).toHaveLength(6);
+    expect(tiles.filter((tile) => tile.group === "Downloads")).toHaveLength(5);
   });
 
   it("fills {{LARGE_MODEL}} from the setting", () => {
