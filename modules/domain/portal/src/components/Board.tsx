@@ -16,15 +16,19 @@ export function Board({ tiles, snapshot }: { readonly tiles: readonly TileData[]
       <h2 id="apps-heading" className="sr-only">
         Your apps
       </h2>
-      <ul
-        role="list"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4"
-      >
-        {layout.tiles.map((placement) => (
-          <Tile key={placement.tile.id} placement={placement} answer={snapshot?.tiles[placement.tile.id]} />
-        ))}
-        <HomeCompartment snapshot={snapshot} className={homeClass} />
-      </ul>
+      {/* The hairlines are borders on the compartments, not a 1px grid gap: a gap falls between pixels when the
+          columns come out a fraction wide, and the line disappears. The frame clips the outer right and bottom ones. */}
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+        <ul
+          role="list"
+          className="-mr-px -mb-px grid grid-cols-2 lg:grid-cols-4 [&>li]:border-r [&>li]:border-b [&>li]:border-line"
+        >
+          {layout.tiles.map((placement) => (
+            <Tile key={placement.tile.id} placement={placement} answer={snapshot?.tiles[placement.tile.id]} />
+          ))}
+          <HomeCompartment snapshot={snapshot} className={homeClass} />
+        </ul>
+      </div>
     </section>
   );
 }
