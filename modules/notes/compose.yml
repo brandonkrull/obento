@@ -38,6 +38,9 @@ services:
     ports:
       - "127.0.0.1:7171:7171"
     read_only: true
+    # Room to draw a scanned PDF page before the reader gets it: in memory, emptied on restart.
+    tmpfs:
+      - /tmp
     cap_drop: [ALL]
     security_opt: [no-new-privileges]
     depends_on: [notes-ollama, notes-whisper]
