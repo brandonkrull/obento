@@ -42,7 +42,8 @@ export async function buildDraft(mail: Outgoing): Promise<Buffer> {
   });
 }
 
-export async function send(host: string, port: number, person: string, password: string, mail: Outgoing): Promise<void> {
+/** Sends the message and returns its Message-ID, so the conversation can wait until the provider shows it. */
+export async function send(host: string, port: number, person: string, password: string, mail: Outgoing): Promise<string> {
   const transport = nodemailer.createTransport({
     host,
     port,
@@ -52,7 +53,8 @@ export async function send(host: string, port: number, person: string, password:
     connectionTimeout: 15_000,
   });
   try {
-    await transport.sendMail(options(mail));
+    const info = await transport.sendMail(options(mail));
+    return info.messageId;
   } catch (error) {
     const code = (error as { responseCode?: number }).responseCode;
     if (code !== undefined && code >= 500) throw new SendRefused((error as Error).message);

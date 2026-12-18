@@ -92,8 +92,9 @@ export async function write(_previous: WriteState, form: FormData): Promise<Writ
       }
 
       const { smtpHost, smtpPort } = mailEnv();
+      let sent: string;
       try {
-        await send(smtpHost, smtpPort, credentials.person, credentials.password, mail);
+        sent = await send(smtpHost, smtpPort, credentials.person, credentials.password, mail);
       } catch (error) {
         if (error instanceof SendRefused) {
           console.warn(JSON.stringify({ msg: "send refused", person: credentials.person, detail: error.message }));
@@ -105,7 +106,9 @@ export async function write(_previous: WriteState, form: FormData): Promise<Writ
       if (draftUid !== null) await archive.deleteDraft(draftUid).catch(() => undefined);
       await renewSession();
       const after = back ?? (liveEnabled() ? "/inbox" : folderHref(EVERYTHING));
-      redirect(`${after}${after.includes("?") ? "&" : "?"}sent=1`);
+      // The conversation is shown before the provider has the reply (mail-send passes it on a moment later), so
+      // it's told which message to wait for.
+      redirect(`${after}${after.includes("?") ? "&" : "?"}sent=${encodeURIComponent(sent)}`);
     });
   } catch (error) {
     if (error instanceof ArchiveUnavailable || error instanceof LiveUnavailable || error instanceof LiveRefused) {

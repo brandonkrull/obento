@@ -131,3 +131,9 @@ export function parseAddressList(value: string): readonly string[] | null {
   }
   return out;
 }
+
+/** Whether two Message-IDs are the same message, with or without their angle brackets. */
+export function sameMessageId(a: string | null, b: string | null): boolean {
+  const bare = (id: string | null) => (id ?? "").trim().replace(/^<|>$/g, "");
+  return bare(a) !== "" && bare(a) === bare(b);
+}
