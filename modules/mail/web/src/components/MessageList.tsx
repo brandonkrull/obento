@@ -46,11 +46,11 @@ export function MessageList({ folder, label, query, page, now, timeZone, aside }
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
           {page.messages.map((message) => (
-            <li key={message.uid}>
+            <li key={message.uid} className="group">
               <Link
                 href={messageHref(folder, message.uid)}
                 data-row
-                className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-card-hover focus-visible:bg-card-hover focus-visible:outline-offset-[-3px] sm:grid-cols-[12rem_1fr_auto] sm:px-5 sm:py-1.5"
+                className="grid grid-cols-[1fr_auto] items-center group-first:rounded-t-2xl group-last:rounded-b-2xl gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-card-hover focus-visible:bg-card-hover focus-visible:outline-offset-[-3px] sm:grid-cols-[12rem_1fr_auto] sm:px-5 sm:py-1.5"
               >
                 <span className={`truncate sm:col-start-1 sm:row-start-1 sm:text-sm ${message.seen ? "text-ink-soft" : "font-semibold text-ink"}`}>
                   {!message.seen ? <span className="sr-only">Unread. </span> : null}

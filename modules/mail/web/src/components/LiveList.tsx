@@ -169,7 +169,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
               // The whole row (checkbox included) lights up when its conversation is focused (j/k, Tab).
               <li
                 key={key}
-                className={`flex items-stretch hover:bg-card-hover has-[[data-row]:focus-visible]:bg-card-hover has-[[data-row]:focus-visible]:outline-2 has-[[data-row]:focus-visible]:-outline-offset-2 has-[[data-row]:focus-visible]:outline-accent ${chosen.has(key) ? "bg-accent-soft" : ""}`}
+                className={`flex items-stretch first:rounded-t-2xl last:rounded-b-2xl hover:bg-card-hover has-[[data-row]:focus-visible]:bg-card-hover has-[[data-row]:focus-visible]:outline-2 has-[[data-row]:focus-visible]:-outline-offset-2 has-[[data-row]:focus-visible]:outline-accent ${chosen.has(key) ? "bg-accent-soft" : ""}`}
               >
                 <label className="flex cursor-pointer items-center pl-4 pr-1 sm:pl-5">
                   <span className="sr-only">Choose {thread.latest.subject}</span>
