@@ -322,6 +322,8 @@ class Session:
                 elif w == "X-GM-LABELS":
                     items.append("X-GM-LABELS (" + " ".join(l if l.startswith("\\") else quote(l)
                                                              for l in sorted(m.labels)) + ")")
+                elif w == "BODYSTRUCTURE":
+                    items.append("BODYSTRUCTURE " + bodystructure(message_from_bytes(m.raw, policy=policy.compat32)))
                 elif w.startswith("BODY.PEEK["):
                     section = w[len("BODY.PEEK["):w.index("]")]
                     partial = re.search(r"<(\d+)\.(\d+)>", w)
@@ -340,6 +342,32 @@ class Session:
         self.send(f"{tag} OK Success\r\n")
 
 
+def bodystructure(part):
+    """A message's BODYSTRUCTURE (RFC 3501), with the parts Gmail fills in and NIL for the rest."""
+    def string(value):
+        return "NIL" if value is None else quote(str(value))
+
+    def pairs(values):
+        return "(" + " ".join(f"{string(k.upper())} {string(v)}" for k, v in values) + ")" if values else "NIL"
+
+    if part.is_multipart():
+        children = "".join(bodystructure(p) for p in part.get_payload())
+        boundary = [("boundary", part.get_boundary())] if part.get_boundary() else []
+        return f"({children} {string(part.get_content_subtype().upper())} {pairs(boundary)} NIL NIL)"
+    kind, subtype = part.get_content_maintype(), part.get_content_subtype()
+    params = [(k, v) for k, v in part.get_params(header="content-type")[1:]]
+    body = part.get_payload(decode=False) or ""
+    fields = [string(kind.upper()), string(subtype.upper()), pairs(params), string(part.get("Content-ID")), "NIL",
+              string((part.get("Content-Transfer-Encoding") or "7BIT").upper()), str(len(body))]
+    if kind == "text":
+        fields.append(str(body.count("\n") + 1))
+    disposition = part.get_content_disposition()
+    filename = part.get_filename()
+    fields += ["NIL", f"({string(disposition.upper())} {pairs([('filename', filename)] if filename else [])})"
+               if disposition else "NIL", "NIL"]
+    return "(" + " ".join(fields) + ")"
+
+
 def sample_message(sender, to, subject, body, day, message_id, in_reply_to=None):
     headers = [f"From: {sender}", f"To: {to}", f"Subject: {subject}", f"Message-ID: <{message_id}>",
                f"Date: {format_datetime(day)}", "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8"]
@@ -349,13 +377,15 @@ def sample_message(sender, to, subject, body, day, message_id, in_reply_to=None)
 
 
 def message_with_attachments(sender, to, subject, body, day, message_id):
-    """As Gmail's web page sends one: text and HTML alternatives, then a PDF and a photo."""
+    """As Gmail's web page sends one: text and HTML alternatives (the HTML with its logo inline), then a PDF and a
+    photo."""
     from email.message import EmailMessage
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"], msg["Message-ID"] = sender, to, subject, f"<{message_id}>"
     msg["Date"] = format_datetime(day)
     msg.set_content(body)
-    msg.add_alternative(f"<div dir=\"ltr\">{body}</div>", subtype="html")
+    msg.add_alternative(f"<div dir=\"ltr\">{body}<img src=\"cid:logo\"></div>", subtype="html")
+    msg.get_payload()[1].add_related(b"GIF89a", maintype="image", subtype="gif", cid="<logo>", disposition="inline", filename="logo.gif")
     msg.add_attachment(b"%PDF-1.4\n%fake\n", maintype="application", subtype="pdf", filename="tickets.pdf")
     msg.add_attachment(bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffd9"), maintype="image",
                        subtype="jpeg", filename="IMG_1234.jpg")

@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from fake_gmail import ALL, TRASH, FakeGmail, sample_message  # noqa: E402
+from fake_gmail import ALL, TRASH, FakeGmail, message_with_attachments, sample_message  # noqa: E402
 
 CONFIG = tempfile.mkdtemp()
 fake = FakeGmail("alex@example.com", "app-password").start()
@@ -60,7 +60,27 @@ def fill():
                             NOW - timedelta(days=9), "t-old-1@example.net"), labels=())
 
 
+def structure(line):
+    return live.tokenize(line)[0]
+
+
 class Pieces(unittest.TestCase):
+    def test_attachments_are_told_from_pictures_in_the_message(self):
+        text = b'("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 4 2 NIL NIL NIL)'
+        pdf = b'("APPLICATION" "PDF" ("NAME" "a.pdf") "<f_1>" NIL "BASE64" 9 NIL ("ATTACHMENT" ("FILENAME" "a.pdf")) NIL)'
+        logo = b'("IMAGE" "PNG" ("NAME" "logo.png") "<logo>" NIL "BASE64" 9 NIL ("INLINE" ("FILENAME" "logo.png")) NIL)'
+        photo = b'("IMAGE" "JPEG" ("NAME" "IMG_1.jpg") "<p1>" NIL "BASE64" 9 NIL ("INLINE" ("FILENAME" "IMG_1.jpg")) NIL)'
+        self.assertFalse(live.has_attachments(structure(text)))
+        self.assertTrue(live.has_attachments(structure(b"(" + text + pdf + b' "MIXED" ("BOUNDARY" "x") NIL NIL)')))
+        related = b"(" + text + logo + b' "RELATED" ("BOUNDARY" "y") NIL NIL)'
+        self.assertFalse(live.has_attachments(structure(related)))
+        # A photo shown inline in a mixed message (Apple Mail) is still a file someone attached.
+        self.assertTrue(live.has_attachments(structure(b"(" + text + photo + b' "MIXED" ("BOUNDARY" "z") NIL NIL)')))
+        forwarded = b'("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 9 (NIL "Hi" NIL NIL NIL NIL NIL NIL NIL NIL) ' + text + b" 3 NIL NIL NIL NIL)"
+        self.assertTrue(live.has_attachments(structure(b"(" + text + forwarded + b' "MIXED" ("BOUNDARY" "w") NIL NIL)')))
+        self.assertFalse(live.has_attachments(None))
+
+
     def test_mutf7_round_trip(self):
         for name in ("Family", "Entwürfe", "A&B", "日本語"):
             self.assertEqual(live.mutf7_decode(live.mutf7_encode(name)), name)
@@ -172,6 +192,13 @@ class Gmail(unittest.TestCase):
         self.assertEqual(inbox["threads"][1]["thread"], str(LUNCH))
         self.assertEqual(inbox["threads"][0]["latest"]["preview"], "5pm today")
         self.assertEqual(inbox["problems"], [])
+
+    def test_the_inbox_says_which_conversations_have_attachments(self):
+        fake.add(message_with_attachments("Sam <sam@example.net>", "alex@example.com", "Tickets", "Here you go",
+                                          NOW - timedelta(minutes=5), "t-tickets-1@example.net"), labels=("\\Inbox",))
+        inbox = live.merged_inbox("alex", "Gmail", "", 1)
+        self.assertEqual([(t["latest"]["subject"], t["attachments"]) for t in inbox["threads"]],
+                         [("Tickets", True), ("Practice moved", False), ("Sunday lunch", False)])
 
     def test_search_uses_gmail_search(self):
         inbox = live.merged_inbox("alex", "Gmail", "lemon", 1)
