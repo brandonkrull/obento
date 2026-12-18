@@ -3,7 +3,7 @@
 services:
   # ---------------------------------------------------------------- Mail archive (optional)
   # A copy of each Gmail account, kept current by obento-mailsync.timer (imapsync, every 5 minutes) and read
-  # with any mail app at mail.<APPS_DOMAIN> (IMAP on 993 through Traefik) or in Roundcube at the same address.
+  # with any mail app at mail.<APPS_DOMAIN> (IMAP on 993 through Traefik) or in the mail app at the same address.
   # Read-only for people: deleting in Gmail or in a mail app never removes anything here. RUNBOOK "Mail archive".
   dovecot:
     container_name: dovecot
@@ -23,39 +23,44 @@ services:
       - "127.0.0.1:1143:31143"
     restart: always
 
-  # Webmail for the archive at https://mail.<APPS_DOMAIN>, signing in with the archive's own passwords. Mail
-  # written here goes out through mail-send, from the person's own accounts only.
-  roundcube:
-    container_name: roundcube
-    image: ${OBENTO_IMAGE_ROUNDCUBE:-roundcube/roundcubemail:1.7.x-apache}
+  # The mail app at https://mail.<APPS_DOMAIN> (modules/mail/web, built here): read, search and write mail,
+  # signing in with the archive's own passwords. It reads the archive through Dovecot as the person signed in,
+  # and mail written in it goes out through mail-send, from the person's own accounts only.
+  webmail:
+    container_name: webmail
+    image: obento-mail-web:local
+    build: ../modules/mail/web
+    pull_policy: build
+    user: "10003:10003"
     environment:
-      ROUNDCUBEMAIL_DEFAULT_HOST: dovecot
-      ROUNDCUBEMAIL_DEFAULT_PORT: "31143"
-      ROUNDCUBEMAIL_DB_TYPE: sqlite
-      ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: zipdownload,virtuser_file,obento_start
-      ROUNDCUBEMAIL_SMTP_SERVER: mail-send
-      ROUNDCUBEMAIL_SMTP_PORT: "587"
+      MAIL_IMAP_HOST: dovecot
+      MAIL_IMAP_PORT: "31143"
+      MAIL_SMTP_HOST: mail-send
+      MAIL_SMTP_PORT: "587"
+      MAIL_CONFIG: /config
       TZ: ${TZ}
+      NEXT_TELEMETRY_DISABLED: "1"
     volumes:
-      # Roundcube's own settings and per-person preferences (Apache runs as www-data, 33).
-      - ${SSD_DATA}/roundcube:/var/roundcube/db
-      # modules/mail/roundcube.php (drafts in the archive's Drafts, no sent copy) and each address's person,
-      # both written by install.sh.
-      - ${SSD_DATA}/mail/webmail/obento.php:/var/roundcube/config/obento.php:ro
-      - ${SSD_DATA}/mail/webmail:/var/roundcube/obento:ro
-      # Opens the webmail in "Unified/All mail" (modules/mail/roundcube-start.php). A file, not a folder: the
-      # image copies its plugins into place at start, and it copies a mounted file but not a mounted folder.
-      - ${SSD_DATA}/mail/webmail/obento_start.php:/usr/src/roundcubemail/plugins/obento_start/obento_start.php:ro
+      # Which accounts are whose (no passwords) and the key that seals sign-ins, written by install.sh.
+      - ${SSD_DATA}/mail/web:/config:ro
     ports:
-      - "127.0.0.1:8090:80"
+      - "127.0.0.1:8090:8090"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/signin"]
+      start_period: 10s
+      timeout: 5s
     depends_on: [dovecot, mail-send]
     restart: always
 
   # Sending from the archive: Postfix (modules/mail/Dockerfile, built here), which passes mail written in the
-  # webmail or in Chat on to the sender's own provider (smtp.gmail.com, or the account's smtp= server), signed
+  # mail app or in Chat on to the sender's own provider (smtp.gmail.com, or the account's smtp= server), signed
   # in as that account. It takes mail only from people signed in with the archive's passwords (checked by
-  # Dovecot), and only from their own addresses. No published port: only the webmail and Chat reach it.
+  # Dovecot), and only from their own addresses. No published port: only the mail app and Chat reach it.
   mail-send:
     container_name: mail-send
     image: obento-mail-send:alpine3.22

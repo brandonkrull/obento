@@ -1,0 +1,86 @@
+// The mail app's own words for what it shows. Free of IMAP, HTTP and React: src/server turns the archive's
+// answers into these, and the pages only ever see these.
+
+/** One of a person's accounts, from the list install.sh writes ("<person> <folder> <address> <yes|no>"). */
+export interface Account {
+  readonly folder: string;
+  readonly address: string;
+  /** Whether mail-send has an outgoing server for it (Gmail always; others with smtp= in mail-accounts). */
+  readonly canSend: boolean;
+}
+
+export interface Address {
+  readonly name: string;
+  readonly address: string;
+}
+
+/** A folder as the archive lists it. */
+export interface RawFolder {
+  readonly path: string;
+  readonly specialUse: string | null;
+  readonly selectable: boolean;
+  readonly messages: number | null;
+}
+
+export type FolderKind = "everything" | "account" | "drafts" | "other";
+
+export interface Folder {
+  readonly path: string;
+  /** What people see: the last part of the path, or the account's address for an account's own folder. */
+  readonly label: string;
+  readonly kind: FolderKind;
+  readonly depth: number;
+}
+
+export interface MessageSummary {
+  readonly uid: number;
+  readonly from: Address | null;
+  readonly to: readonly Address[];
+  readonly subject: string;
+  /** When it arrived, in ms since 1970 (the archive keeps Gmail's received time). */
+  readonly arrived: number;
+  readonly seen: boolean;
+  readonly flagged: boolean;
+  readonly preview: string;
+}
+
+export interface MessagePage {
+  readonly messages: readonly MessageSummary[];
+  readonly total: number;
+  readonly page: number;
+  readonly pages: number;
+}
+
+export interface Attachment {
+  readonly index: number;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly size: number;
+}
+
+export interface MessageView {
+  readonly uid: number;
+  readonly folder: string;
+  readonly messageId: string | null;
+  readonly references: readonly string[];
+  readonly from: Address | null;
+  readonly to: readonly Address[];
+  readonly cc: readonly Address[];
+  readonly replyTo: readonly Address[];
+  readonly subject: string;
+  /** The Date header, or the arrival time when it has none. */
+  readonly date: number;
+  readonly flagged: boolean;
+  readonly text: string;
+  /** The message's own HTML, unsafe: only src/mail/html.ts may turn it into something shown. */
+  readonly html: string | null;
+  readonly inline: readonly InlineImage[];
+  readonly attachments: readonly Attachment[];
+}
+
+/** An image the HTML refers to by cid:, shown from the message itself. */
+export interface InlineImage {
+  readonly contentId: string;
+  readonly contentType: string;
+  readonly base64: string;
+}

@@ -18,10 +18,9 @@ Python's standard library only. Settings (from compose.yml):
   MAIL_SEARCH_CONFIG  folder with 'secret' (the search login's password), 'send-secret' (the send login's),
                       'tokens' ("<person> <sha256> [read]") and 'accounts' ("<person> <folder> <address> yes|no")
   MAIL_SEARCH_IMAP    Dovecot's IMAP address inside Docker's network, host:port
-  MAIL_WEB_URL        the webmail's address, for links to each message (written by install.sh)
+  MAIL_WEB_URL        the mail app's address, for links to each message (written by install.sh)
   MAIL_SEND_SMTP      mail-send's submission address inside Docker's network, host:port
 """
-import base64
 import email
 import email.policy
 import hashlib
@@ -118,22 +117,6 @@ def imap_string(value):
     """A quoted IMAP string. UTF-8 is fine inside it once UTF8=ACCEPT is on (Archive)."""
     value = " ".join(str(value).replace("\0", " ").splitlines())
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def mutf7(name):
-    """A folder name in IMAP's modified UTF-7, as the webmail (Roundcube) names folders in its links."""
-    out, chunk = [], ""
-    for ch in name + "\0":
-        if ch != "\0" and not (" " <= ch <= "~"):
-            chunk += ch
-            continue
-        if chunk:
-            b64 = base64.b64encode(chunk.encode("utf-16-be")).decode().rstrip("=").replace("/", ",")
-            out.append(f"&{b64}-")
-            chunk = ""
-        if ch != "\0":
-            out.append("&-" if ch == "&" else ch)
-    return "".join(out)
 
 
 LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?P<sep>"(?:[^"\\]|\\.)*"|NIL) (?P<name>.*)$')
@@ -249,7 +232,7 @@ def message_date(msg):
 def web_link(folder, uid):
     if not WEB_URL:
         return ""
-    return f"{WEB_URL}/?_task=mail&_mbox={quote(mutf7(folder), safe='')}&_uid={uid}&_action=show"
+    return f"{WEB_URL}/read/{uid}/{quote(folder, safe='/')}"
 
 
 class TextOfHtml(html.parser.HTMLParser):
@@ -501,9 +484,7 @@ def addresses(value, name):
 def compose_link(fields):
     if not WEB_URL:
         return ""
-    query = {"_task": "mail", "_action": "compose"}
-    query.update({f"_{k}": v for k, v in fields.items() if v})
-    return f"{WEB_URL}/?{urlencode(query)}"
+    return f"{WEB_URL}/write?{urlencode({k: v for k, v in fields.items() if v})}"
 
 
 def prepare_mail(person, args):

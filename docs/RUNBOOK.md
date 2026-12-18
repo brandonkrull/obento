@@ -962,8 +962,9 @@ backup, but setting them up again takes the steps above.
 A copy of every Gmail account in the family (and any other email account with IMAP) on the server, searchable and kept current every 5 minutes. It's an
 archive, not a move away from Gmail: everyone keeps using Gmail, and the archive keeps everything, including
 mail later deleted in Gmail. People read it in any mail app (`mail.home.example.com`, IMAP on port 993) or in
-Roundcube at `https://mail.home.example.com`. They can read, search and flag, but not delete or move anything;
-in Roundcube they can also write and answer mail, sent from their own accounts ("Writing mail" below).
+the **mail app** at `https://mail.home.example.com`, which signs in with the same name and password. They can
+read, search, star and mark read, but not delete or move anything; in the mail app they can also write, reply
+and forward, sent from their own accounts ("Writing mail" below).
 
 How it works: **Dovecot** holds the mail on its own pool dataset (`tank/mail`: one file per message, snapshots,
 the daily B2 backup) and indexes it for search. Each person has one archive account, with one folder per Gmail
@@ -1047,24 +1048,32 @@ folder is copied except trash, junk and drafts, under `<folder>/` (the inbox as 
 that moves between folders on the server is kept in both. There's no Takeout, so the first sync copies
 everything over IMAP: add the account in the morning, as it keeps the drives busy for a while.
 
-**Writing mail**: Roundcube's Compose and Reply, and Chat ("Chat" below), send through **mail-send** (Postfix
+**Writing mail**: the mail app's Write, Reply and Forward, and Chat ("Chat" below), send through **mail-send** (Postfix
 on the server), which passes each message on to the sender's own provider, signed in as that account with the
 password from `mail-accounts`: Gmail and Google Workspace through `smtp.gmail.com`, another provider through its
 `smtp=` server. The provider keeps the sent copy (Gmail saves it in Sent) and the sync brings it back into the
 archive within 5 minutes; the archive itself still can't be changed, except the **Drafts** folder where
-Roundcube keeps unsent mail. People can send only from their own addresses in `mail-accounts`; mail-send refuses
-any other sender, and takes mail only from someone signed in with an archive password. On first sign-in
-Roundcube adds an identity per address; for people who used it before, `sudo obento setup mail` adds the
-missing ones (it also runs as part of `sudo obento mail add`). Not yet: Proton Mail accounts, providers
+the mail app keeps unsent mail. People can send only from their own addresses in `mail-accounts` (the mail app
+offers exactly those); mail-send refuses any other sender, and takes mail only from someone signed in with an
+archive password. Attachments go up to 18 MB per message. Not yet: Proton Mail accounts, providers
 without `smtp=`, and logins that aren't the address; their mail is read, not sent. A provider that doesn't keep
 mail sent this way (most do; check its Sent folder) leaves no copy in the archive. Mail apps on phones and
-computers still only read the archive: write in Roundcube or in the account's own app.
+computers still only read the archive: write in the mail app or in the account's own app.
 
 **All accounts in one place**: each account is its own folder and INBOX stays empty, so every person also has
 **Unified/All mail**, a virtual folder over all their accounts (nothing is copied), newest first and searchable
-across them; Roundcube opens there. `install.sh` writes its definition into each person's archive
+across them; the mail app opens there. `install.sh` writes its definition into each person's archive
 (`<MAIL_LOCATION>/<person>/virtual/All mail/dovecot-virtual`); mail apps see it as a folder too. There's no
 merged Gmail inbox: the archive copies All Mail, which doesn't say what was in the inbox.
+
+**The mail app** (`modules/mail/web`, the `webmail` app; it replaced Roundcube in 2026-12) is built on the server
+by `obento up`. It reads each person's archive through Dovecot as that person, so it can do only what they
+can, and keeps nothing of its own: sign-ins live in the browser, sealed with a key `install.sh` makes once
+(`/srv/mail/web/secret`; deleting it signs everyone out), for 30 days. Messages written as HTML are cleaned
+and shown with pictures from the internet hidden until the person asks, so senders can't tell when mail was
+opened. Old webmail links (in Chat's earlier answers) open the same message in the mail app. Roundcube's
+settings in `/srv/roundcube` and `/srv/mail/webmail` (under `SSD_DATA`) aren't used any more and can be removed once the
+mail app has been working for a while: `sudo rm -r /srv/roundcube /srv/mail/webmail`.
 
 **Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999
 messages (a Takeout import, a first sync), so after every sync the account is queued for its indexer, which
@@ -1430,7 +1439,7 @@ voice notes, the large model), what it does for the family and whether it answer
    person at a time: `sudo obento setup chat --mail alex` makes a token for alex alone and shows what to paste
    into Open WebUI (a connection named "Alex's mail" and a private model with it, shared with alex only).
    Chat reads the archive through a login that can only look and read: it can't change, flag or delete
-   anything, or even mark a message read. Answers link to the message in the webmail. To write, it prepares
+   anything, or even mark a message read. Answers link to the message in the mail app. To write, it prepares
    the whole email, shows it, and sends it only after alex says yes, from alex's own accounts ("Writing mail"
    above); it can't tell alex's yes from its own mistake, so read before saying yes. `--read-only` makes a
    token that can't write. Anyone who can use that connection or model can read alex's mail and send as alex,

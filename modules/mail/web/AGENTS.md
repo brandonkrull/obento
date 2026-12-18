@@ -1,0 +1,76 @@
+# Mail app: the family's mail in the browser
+
+Purpose: The mail app at `https://mail.<APPS_DOMAIN>`: each person's mail archive (All mail, each account,
+Drafts), search, reading, and writing, replying and forwarding from their own accounts. A small Next.js app in
+the Obento look that replaced Roundcube.
+
+Owner: The mail module (`modules/mail`), which builds and runs it as the `webmail` container and owns its route,
+its settings and the archive it reads.
+
+Authority: This folder is the app's source. Mail lives in Dovecot and goes out through mail-send; the app keeps
+neither. Which accounts are whose comes from `/config/accounts` and the sign-in key from `/config/secret`, both
+written by `modules/mail/install.sh`; edit `mail-accounts`, never the generated files.
+
+Retention: Source only. `node_modules/`, `.next/` and `dev/run/` are generated and safe to delete. The container
+keeps no data: it runs read-only, and sign-ins live in each browser's cookie.
+
+## How it works
+
+- `src/mail/`: the rules, free of React, IMAP and HTTP, each with tests. `folders.ts` orders and names folders
+  (All mail, the accounts by address, Drafts; Dovecot's empty INBOX, Sent, Junk and Trash hidden); `search.ts`
+  reads the search box (`from:`, `to:`, `subject:`, `"phrases"`, `is:unread`, `is:starred`); `html.ts` cleans
+  a message's HTML; `compose.ts` starts replies and forwards; `session.ts` seals the sign-in cookie; `links.ts`
+  is the app's addresses, including Roundcube's old ones, which Chat's earlier answers carry.
+- `src/server/`: the one place that touches the computer. `archive.ts` signs in to Dovecot as the person (so
+  Dovecot's rules decide what they may do) with one connection per request, and sorts by arrival with IMAP
+  SORT (through ImapFlow's command runner, which has no SORT method: pinned with ImapFlow, covered by the
+  walkthrough below); `outgoing.ts` sends through mail-send as the person; `mail.ts` composes settings, the key,
+  the account list and sessions; `pages.ts` turns the archive's answers into "sign in again", 404 or "can't be
+  reached".
+- A message's HTML gets three layers: `sanitize-html` keeps only formatting (no scripts, forms, frames, SVG,
+  event handlers or `javascript:` links); a content security policy inside the document blocks every load
+  except pictures carried in the message, until the person chooses **Show pictures**; and it's shown in a
+  sandboxed frame without `allow-scripts` (`allow-same-origin` only lets the page measure its height).
+- Attachments are always downloads (`Content-Disposition: attachment`, `nosniff`, a sandbox policy), never shown
+  at the app's own address.
+- Sign-ins: the person's archive name and password, sealed (AES-256-GCM) in an `httpOnly`, `SameSite=Lax`
+  cookie, `Secure` behind Traefik, for 30 days and renewed as they use it. Dovecot and mail-send check the
+  password on every request, so a changed password ends the session at the next page.
+- Sending: only from the person's addresses that `accounts` marks as able to send, up to 18 MB of attachments
+  (mail-send takes 25 MB after encoding). No sent copy is saved: the provider keeps it and the sync brings it
+  back. Drafts are saved in the archive's Drafts, the one folder people can change.
+- Words on screen follow `docs/BRAND-BRIEF.md`: plain, warm, "the computer", never "server".
+
+Dependencies are `next`, `react`, `react-dom`, `lucide-react`, `imapflow`, `mailparser`, `nodemailer` and
+`sanitize-html`, plus build and test tools. All are permissively licensed (MIT, MIT-0); Next's optional `sharp`
+is removed from the image.
+
+## Run it locally
+
+`dev/` runs a small archive with the module's real Dovecot settings and mail-send, and Mailpit standing in for
+Gmail (two people: `alex` / `alex-password`, `sam` / `sam-password`; Mailpit at http://127.0.0.1:38025):
+
+```sh
+cd modules/mail/web
+npm ci
+npm test && npm run typecheck && npm run lint
+sh dev/up.sh                    # Docker: dovecot, mail-send, mailpit, and some mail
+mkdir -p dev/run/config && cp dev/run/accounts dev/run/config/ && head -c 32 /dev/urandom > dev/run/config/secret
+npm run build
+PORT=8090 HOSTNAME=127.0.0.1 MAIL_IMAP_HOST=127.0.0.1 MAIL_SMTP_HOST=127.0.0.1 MAIL_SMTP_PORT=31587 \
+  MAIL_CONFIG=$PWD/dev/run/config npm start
+```
+
+Open http://127.0.0.1:8090/. `docker compose -f dev/compose.yml down` stops the archive; `rm -rf dev/run` starts
+it over.
+
+Before a change goes in, walk through it in a browser against `dev/`: sign in (and a wrong password), a folder,
+paging, search, the HTML test message (nothing from `tracker.example.net` loads before **Show pictures**), an
+attachment, reply and send (it arrives in Mailpit), a draft saved and sent, and a phone-width page.
+
+## On the computer
+
+`obento up` builds the image from this folder (`Dockerfile`: `npm ci`, an offline `next build`, a standalone
+runner on `node:24-alpine`) and runs it as user 10003 on a read-only root filesystem, on Docker's network beside
+`dovecot` and `mail-send`, published on `127.0.0.1:8090` for Traefik. Settings: `MAIL_IMAP_HOST`,
+`MAIL_IMAP_PORT`, `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`, `MAIL_CONFIG` and `TZ` (in `modules/mail/compose.yml`).

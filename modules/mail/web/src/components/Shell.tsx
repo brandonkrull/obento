@@ -1,0 +1,86 @@
+// Every signed-in page: the mark, search and Write along the top; the folders beside the content on wide screens
+// and in a row under the top on phones.
+
+import { PenLine, Search } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { signOut } from "@/app/signin/actions";
+import { EVERYTHING } from "@/mail/folders";
+import { folderHref } from "@/mail/links";
+import type { Folder } from "@/mail/types";
+import { Mark } from "./Mark";
+
+interface Props {
+  readonly person: string;
+  readonly folders: readonly Folder[];
+  readonly current: string | null;
+  readonly query?: string;
+  readonly children: ReactNode;
+}
+
+function FolderLink({ folder, current }: { readonly folder: Folder; readonly current: boolean }) {
+  return (
+    <Link
+      href={folderHref(folder.path)}
+      aria-current={current ? "page" : undefined}
+      className={`block truncate rounded-lg px-3 py-1.5 text-sm ${current ? "bg-accent-soft font-medium text-accent" : "text-ink-soft hover:bg-card-hover hover:text-ink"}`}
+      style={{ paddingLeft: `${0.75 + folder.depth * 0.9}rem` }}
+      title={folder.path}
+    >
+      {folder.label}
+    </Link>
+  );
+}
+
+export function Shell({ person, folders, current, query, children }: Props) {
+  const searchIn = current ?? EVERYTHING;
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-6 lg:px-8">
+      <a href="#main" className="sr-only rounded-lg bg-card px-3 py-2 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10">
+        Skip to your mail
+      </a>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4 sm:py-5">
+        <Link href={folderHref(EVERYTHING)} className="rounded-lg">
+          <Mark title="Mail" />
+        </Link>
+        <form action={folderHref(searchIn)} method="get" role="search" className="order-last flex w-full items-center gap-2 rounded-full border border-line bg-card px-4 py-2 sm:order-none sm:ml-4 sm:w-auto sm:flex-1">
+          <Search className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
+          <label className="sr-only" htmlFor="q">Search your mail</label>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={query ?? ""}
+            placeholder="Search mail"
+            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-soft/70 sm:text-sm"
+          />
+        </form>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          <Link href="/write" className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-paper hover:opacity-90">
+            <PenLine className="size-4" aria-hidden="true" />
+            Write
+          </Link>
+          <form action={signOut}>
+            <button type="submit" className="rounded-full px-3 py-2 text-sm text-ink-soft hover:bg-card-hover hover:text-ink" title={`Signed in as ${person}`}>
+              Sign out
+            </button>
+          </form>
+        </div>
+      </header>
+      <div className="flex flex-1 flex-col gap-4 pb-10 md:flex-row md:gap-8">
+        <nav aria-label="Folders" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:w-56 md:shrink-0 md:overflow-visible md:px-0">
+          <ul className="flex gap-1 md:sticky md:top-4 md:flex-col">
+            {folders.map((folder) => (
+              <li key={folder.path} className="shrink-0 md:shrink">
+                <FolderLink folder={folder} current={folder.path === current} />
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
