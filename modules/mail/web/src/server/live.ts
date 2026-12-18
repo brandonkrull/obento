@@ -35,7 +35,8 @@ async function ask<T>(credentials: Credentials, path: string, body?: unknown): P
     throw new LiveUnavailable(error instanceof Error ? error.message : String(error));
   }
   const answer = (await response.json().catch(() => ({}))) as T & { error?: string };
-  noteIfSlow("mail-live", started, { person: credentials.person, asked: path.replace(/\?.*$/, "") });
+  // /changes waits for news on purpose.
+  if (!path.startsWith("/changes")) noteIfSlow("mail-live", started, { person: credentials.person, asked: path.replace(/\?.*$/, "") });
   if (response.ok) return answer;
   const reason = answer.error ?? `mail-live answered ${response.status}`;
   if (response.status === 401) throw new SignInRefused();
@@ -70,6 +71,16 @@ export async function liveMessage(credentials: Credentials, account: string, id:
 
 export async function liveLabels(credentials: Credentials, account: string): Promise<readonly string[]> {
   return (await ask<{ labels: string[] }>(credentials, `/labels?${query({ account })}`)).labels;
+}
+
+/** The person's change counter, once it differs from since (mail-live waits up to ~25 s for news). */
+export async function liveChanges(credentials: Credentials, since: number): Promise<number> {
+  return (await ask<{ version: number }>(credentials, `/changes?${query({ since: String(since) })}`)).version;
+}
+
+/** Asks for the person's accounts to be copied into the archive now; false when this setup can't. */
+export async function liveCheck(credentials: Credentials): Promise<boolean> {
+  return (await ask<{ asked: boolean }>(credentials, "/check", {})).asked;
 }
 
 export async function liveAct(credentials: Credentials, account: string, ids: readonly string[], action: LiveAction, label = ""): Promise<number> {

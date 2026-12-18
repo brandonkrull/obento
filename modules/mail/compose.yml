@@ -124,10 +124,13 @@ services:
     environment:
       MAIL_LIVE_ARCHIVE: dovecot:31143
       MAIL_LIVE_CONFIG: /config
+      MAIL_LIVE_SIGNAL: /signal
       TZ: ${TZ}
     volumes:
       - ${SSD_DATA}/mail/live-app:/app:ro
       - ${SSD_DATA}/mail/live:/config:ro
+      # New mail leaves a file per account here; obento-mailsync-now.path copies it into the archive right away.
+      - ${SSD_DATA}/mail/live-signal:/signal
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]

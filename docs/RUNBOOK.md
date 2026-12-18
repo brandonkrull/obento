@@ -1083,17 +1083,30 @@ passwords (`/srv/mail/live/accounts`, written by `install.sh` from `mail-account
 checks each person's archive password with Dovecot before acting on their accounts. **Deleting never loses mail**:
 before anything goes to the provider's trash or spam, mail-live makes sure the archive holds it, adding it
 through its own **keep login** (`<person>*keep`, made by `install.sh`, which may only look, read and add) when
-the 5-minute sync hasn't yet; if the archive can't be reached, nothing is deleted. Accounts on other servers have
+the sync hasn't yet (only a message with exactly the same Message-ID counts as already there: Dovecot's search
+also finds near matches); if the archive can't be reached, nothing is deleted. Accounts on other servers have
 no conversations or labels; archiving moves mail to their Archive folder (or says there isn't one). Gmail's
 Trash and Spam must show in IMAP (Gmail settings, **Labels**, on by default); if one doesn't, deleting there is
 refused rather than guessed at. When an account's app password stops working, its inbox says it can't be
 reached and the rest carry on (see "When an alert says an account isn't syncing" below).
 
+**New mail is pushed, not polled**: mail-live keeps one more connection per account waiting in IMAP IDLE on its
+inbox. When something changes there (new mail, or mail read or archived in another app), an open inbox in the
+mail app shows itself again within a second or two (it waits while conversations are chosen). New mail also
+leaves a file named `<person>-<folder>` in `/srv/mail/live-signal`, where `obento-mailsync-now.path` picks it up
+and syncs just that account (`mail-sync.sh --signalled`, the last two days only), so it's in the archive within
+a minute; the 5-minute timer stays as the fallback. **Check for new mail** (on the inbox and the archive's lists)
+asks for the same sync of all the person's accounts. `systemctl status obento-mailsync-now.path` shows the
+watcher; `journalctl -u obento-mailsync-now` shows each sync it started. mail-live logs `watching=dropped` when
+an account's push connection drops (it reconnects by itself) and `watching=no IDLE` for a server without push,
+whose inbox then updates when it's opened, when its tab comes back into view, or with Check for new mail.
+
 **When the mail app feels slow**: both parts log a line for anything that kept a page waiting more than a
 second or so, saying what it was waiting on: `sudo docker logs webmail 2>&1 | grep slow` (the archive's sign-in,
 folders, a list or a message; or mail-live) and `sudo docker logs mail-live 2>&1 | grep -E 'slow|reconnect'`
 (Gmail itself; `reconnect` means a connection left idle had been dropped and was replaced). mail-live opens two
-connections per account when it starts (one for the inbox list, one for reading and changes) and keeps them
+connections per account when it starts (one for the inbox list, one for reading and changes, besides the push
+one above) and keeps them
 open with a NOOP every few minutes (an account whose password is refused is tried again every half hour or when
 someone opens it); it fetches each inbox message's
 headers and preview once; the mail app asks the archive for its folders every few minutes, not on every page.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy new mail into the mail archive as soon as mail-live hears of it
+
+[Path]
+# Written by install.sh with the data folder in place of @SIGNAL@; mail-live leaves a file here per account.
+DirectoryNotEmpty=@SIGNAL@
+Unit=obento-mailsync-now.service
+
+[Install]
+WantedBy=paths.target

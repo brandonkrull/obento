@@ -1,3 +1,4 @@
+import { CheckMail } from "@/components/CheckMail";
 import { LiveList } from "@/components/LiveList";
 import { LiveNotice } from "@/components/LiveNotice";
 import { Shell } from "@/components/Shell";
@@ -40,11 +41,14 @@ export default async function InboxPage({ params, searchParams }: Props) {
     <Shell person={person} folders={folders} accounts={accounts} current={here} query={q} searchAction={here}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">{q ? `Results in ${title}` : title}</h1>
-        {inbox !== null ? (
-          <p className="text-sm text-ink-soft">
-            {q ? `${inbox.total.toLocaleString("en-US")} found` : `${inbox.unread.toLocaleString("en-US")} unread of ${inbox.total.toLocaleString("en-US")}`}
-          </p>
-        ) : null}
+        <div className="flex items-center gap-2">
+          {inbox !== null ? (
+            <p className="text-sm text-ink-soft">
+              {q ? `${inbox.total.toLocaleString("en-US")} found` : `${inbox.unread.toLocaleString("en-US")} unread of ${inbox.total.toLocaleString("en-US")}`}
+            </p>
+          ) : null}
+          <CheckMail back={here} />
+        </div>
       </div>
       {sent !== undefined ? (
         <p role="status" className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm">Sent from your own account.</p>

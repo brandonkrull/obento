@@ -4,6 +4,9 @@
 #   sudo /opt/obento/modules/mail/mail-sync.sh           # now (messages dated in the last 14 days)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --full    # compare every message (also weekly by itself, daytime)
 #   sudo /opt/obento/modules/mail/mail-sync.sh --account alex/Gmail [--full]   # only that account
+# and by obento-mailsync-now.path with --signalled: only the accounts mail-live just heard new mail for (it
+# leaves a file per account, <person>-<folder>, in $SSD_DATA/mail/live-signal), so it's in the archive within a
+# minute instead of five.
 #
 # From Gmail only "All Mail" is copied: in IMAP every Gmail label is a folder, so it holds each message once
 # (without Spam and Trash); from other servers every folder but trash, junk and drafts (accounts.sh,
@@ -14,12 +17,13 @@ source "$(dirname "$(readlink -f "$0")")/accounts.sh"
 require_root
 load_env
 
-FULL="" ONLY=""
+FULL="" ONLY="" SIGNALLED=""
 while (( $# )); do
   case "$1" in
     --full)    FULL=1 ;;
+    --signalled) SIGNALLED=1 ;;
     --account) ONLY="${2:?--account <person>/<folder>}"; shift ;;
-    *)         die "Usage: mail-sync.sh [--full] [--account <person>/<folder>]" ;;
+    *)         die "Usage: mail-sync.sh [--full] [--account <person>/<folder>] [--signalled]" ;;
   esac
   shift
 done
@@ -37,6 +41,17 @@ if [[ -n "$ONLY" ]]; then
   [[ -n "$found" ]] || die "No account $ONLY in $MAIL_ACCOUNTS ('obento mail list' shows them)."
 fi
 
+# The accounts asked for, taken out of the folder first: news arriving during this run asks again.
+declare -A ASKED=()
+if [[ -n "$SIGNALLED" ]]; then
+  for f in "$SSD_DATA/mail/live-signal"/*; do
+    [[ -f "$f" ]] || continue
+    ASKED["$(basename "$f")"]=1
+    rm -f "$f"
+  done
+  (( ${#ASKED[@]} )) || exit 0
+fi
+
 STATE="$MAIL_SYNC_STATE"
 install -d -m 700 "$STATE"
 DAY=86400
@@ -48,6 +63,7 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   person="${ACCOUNT_PERSON[$i]}" folder="${ACCOUNT_FOLDER[$i]}" address="${ACCOUNT_ADDRESS[$i]}"
   key="$person-$folder"
   [[ -z "$ONLY" || "$ONLY" == "$person/$folder" ]] || continue
+  [[ -z "$SIGNALLED" || -n "${ASKED[$key]:-}" ]] || continue
   [[ -f "$STATE/$key.since" ]] || touch "$STATE/$key.since"
 
   # One sync per account at a time: skip it while another run (or 'obento mail add', still importing its
@@ -63,7 +79,8 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
   # The weekly one starts only between 09:00 and 21:59: it keeps the hard drives busy for a while.
   range=(--maxage 14)
   hour=$((10#$(date +%H)))
-  if [[ -n "$FULL" ]] || (( $(age "$STATE/$key.full") > 7 * DAY && hour >= 9 && hour < 22 )); then range=(); fi
+  if [[ -n "$SIGNALLED" ]]; then range=(--maxage 2)   # just arrived: the newest is enough
+  elif [[ -n "$FULL" ]] || (( $(age "$STATE/$key.full") > 7 * DAY && hour >= 9 && hour < 22 )); then range=(); fi
 
   # The passwords reach imapsync as files (not on its command line), readable only by its user (nobody).
   secrets="$(mktemp -d)"
@@ -110,7 +127,7 @@ done
 
 # Mail written in the webmail or Chat that the provider hasn't taken for 30 minutes (a cancelled app password,
 # the provider down): mail-send keeps trying for two days, then drops it, so say so once a day while it waits.
-if [[ -z "$ONLY" ]] && docker ps --format '{{.Names}}' | grep -qx mail-send; then
+if [[ -z "$ONLY" && -z "$SIGNALLED" ]] && docker ps --format '{{.Names}}' | grep -qx mail-send; then
   waiting="$(docker exec mail-send postqueue -j 2>/dev/null | python3 -c '
 import json, sys, time
 for line in sys.stdin:
