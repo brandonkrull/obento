@@ -41,7 +41,8 @@ export function MessageList({ folder, label, query, page, now, timeZone }: Props
             <li key={message.uid}>
               <Link
                 href={messageHref(folder, message.uid)}
-                className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-card-hover sm:px-5"
+                data-row
+                className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-card-hover focus-visible:bg-card-hover focus-visible:outline-offset-[-3px] sm:px-5"
               >
                 <span className={`truncate ${message.seen ? "text-ink-soft" : "font-semibold text-ink"}`}>
                   {!message.seen ? <span className="sr-only">Unread. </span> : null}
@@ -63,13 +64,13 @@ export function MessageList({ folder, label, query, page, now, timeZone }: Props
       {page.pages > 1 ? (
         <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
           {page.page > 1 ? (
-            <Link href={folderHref(folder, { q: query, page: page.page - 1 })} className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-4 py-2 hover:bg-card-hover">
+            <Link href={folderHref(folder, { q: query, page: page.page - 1 })} data-shortcut="p" className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-4 py-2 hover:bg-card-hover">
               <ChevronLeft className="size-4" aria-hidden="true" /> Newer
             </Link>
           ) : <span />}
           <span className="text-ink-soft">Page {page.page} of {page.pages.toLocaleString("en-US")}</span>
           {page.page < page.pages ? (
-            <Link href={folderHref(folder, { q: query, page: page.page + 1 })} className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-4 py-2 hover:bg-card-hover">
+            <Link href={folderHref(folder, { q: query, page: page.page + 1 })} data-shortcut="n" className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-4 py-2 hover:bg-card-hover">
               Older <ChevronRight className="size-4" aria-hidden="true" />
             </Link>
           ) : <span />}

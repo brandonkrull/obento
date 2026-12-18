@@ -31,8 +31,16 @@ keeps no data: it runs read-only, and sign-ins live in each browser's cookie.
   event handlers or `javascript:` links); a content security policy inside the document blocks every load
   except pictures carried in the message, until the person chooses **Show pictures**; and it's shown in a
   sandboxed frame without `allow-scripts` (`allow-same-origin` only lets the page measure its height).
-- Attachments are always downloads (`Content-Disposition: attachment`, `nosniff`, a sandbox policy), never shown
-  at the app's own address.
+- Attachments: pictures show as previews, and PDF, plain text, sound and video open in a new tab
+  (`src/mail/attachments.ts`: `inline` with `nosniff`, text always as plain text, a sandbox policy for all but
+  PDF, whose viewer it would turn off). HTML, SVG, XML and everything else are only ever downloads, never shown
+  at the app's own address, where they could run as part of it.
+- Keyboard shortcuts as in Gmail (`src/mail/shortcuts.ts`, `components/Shortcuts.tsx`, listed behind `?`):
+  pages mark what a key does with `data-shortcut="<key>"` on a link or button, and list rows carry `data-row`
+  for j and k. The listener sits in the root layout so it keeps working while pages change. ⌘ Enter (Ctrl
+  Enter) sends from the compose form.
+- The icon (`src/app/icon.svg`, and `apple-icon.png` for phones' home screens, a 180 px rendering of it on a
+  square) and `manifest.ts` let people add the app to a phone's home screen.
 - Sign-ins: the person's archive name and password, sealed (AES-256-GCM) in an `httpOnly`, `SameSite=Lax`
   cookie, `Secure` behind Traefik, for 30 days and renewed as they use it. Dovecot and mail-send check the
   password on every request, so a changed password ends the session at the next page.

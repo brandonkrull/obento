@@ -4,7 +4,7 @@
 // Send goes out through your own account; Save keeps it in Drafts to finish later.
 
 import { Paperclip, Send } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState, type KeyboardEvent } from "react";
 import { write, type WriteState } from "@/app/write/actions";
 import { fileSize } from "@/mail/format";
 import type { Attachment } from "@/mail/types";
@@ -41,6 +41,14 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
   const [state, action, pending] = useActionState<WriteState, FormData>(write, { error: null });
   const [showCopies, setShowCopies] = useState(start.cc !== "" || start.bcc !== "");
   const [files, setFiles] = useState<File[]>([]);
+  const sendButton = useRef<HTMLButtonElement>(null);
+
+  // ⌘ Enter (Ctrl Enter elsewhere) sends from any field, as in Gmail.
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>): void {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || pending) return;
+    event.preventDefault();
+    sendButton.current?.click();
+  }
 
   if (start.addresses.length === 0) {
     return (
@@ -54,7 +62,7 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} onKeyDown={onKeyDown} className="flex flex-col gap-4">
       <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">{start.heading}</h1>
       <input type="hidden" name="inReplyTo" value={start.inReplyTo ?? ""} />
       <input type="hidden" name="references" value={start.references.join(" ")} />
@@ -133,6 +141,7 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <button
+          ref={sendButton}
           type="submit"
           name="intent"
           value="send"
@@ -140,6 +149,7 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
           className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 font-medium text-paper hover:opacity-90 disabled:opacity-60"
         >
           <Send className="size-4" aria-hidden="true" /> {pending ? "Working…" : "Send"}
+          <kbd className="hidden rounded border border-paper/30 px-1 text-xs font-normal opacity-80 md:inline">⌘↵</kbd>
         </button>
         <button type="submit" name="intent" value="save" disabled={pending} formNoValidate className="rounded-full border border-line bg-card px-5 py-2.5 text-sm hover:bg-card-hover disabled:opacity-60">
           Save draft

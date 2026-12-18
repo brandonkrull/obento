@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { Shortcuts } from "@/components/Shortcuts";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -24,7 +25,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
   return (
     <html lang="en" className={fontVariables}>
-      <body className="min-h-dvh bg-paper font-sans text-ink">{children}</body>
+      <body className="min-h-dvh bg-paper font-sans text-ink">
+        {children}
+        {/* In the layout, so it keeps listening while one page gives way to the next. */}
+        <Shortcuts />
+      </body>
     </html>
   );
 }

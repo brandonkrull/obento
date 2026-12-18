@@ -5,7 +5,7 @@ import { PenLine, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/app/signin/actions";
-import { EVERYTHING } from "@/mail/folders";
+import { DRAFTS, EVERYTHING } from "@/mail/folders";
 import { folderHref } from "@/mail/links";
 import type { Folder } from "@/mail/types";
 import { Mark } from "./Mark";
@@ -56,7 +56,7 @@ export function Shell({ person, folders, current, query, children }: Props) {
           />
         </form>
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
-          <Link href="/write" className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-paper hover:opacity-90">
+          <Link href="/write" data-shortcut="c" className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-paper hover:opacity-90">
             <PenLine className="size-4" aria-hidden="true" />
             Write
           </Link>
@@ -81,6 +81,11 @@ export function Shell({ person, folders, current, query, children }: Props) {
           {children}
         </main>
       </div>
+      {/* Targets for g a and g d, and the hint for the shortcut list (wide screens, where there's a keyboard). */}
+      <Link href={folderHref(EVERYTHING)} data-shortcut="g a" className="hidden" tabIndex={-1} aria-hidden="true" />
+      <Link href={folderHref(DRAFTS)} data-shortcut="g d" className="hidden" tabIndex={-1} aria-hidden="true" />
+      <p className="hidden pb-6 text-xs text-ink-soft md:block">Press <kbd className="rounded border border-line bg-card px-1">?</kbd> for keyboard shortcuts.</p>
+
     </div>
   );
 }

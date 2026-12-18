@@ -6,7 +6,8 @@ import { ImapFlow } from "imapflow";
 const host = "127.0.0.1";
 const port = 31143;
 
-function message({ from, to, subject, date, id, inReplyTo, body, html, attachment }) {
+function message({ from, to, subject, date, id, inReplyTo, body, html, attachment, attachments }) {
+  attachments = attachments ?? (attachment ? [attachment] : []);
   const headers = [
     `From: ${from}`,
     `To: ${to}`,
@@ -16,7 +17,7 @@ function message({ from, to, subject, date, id, inReplyTo, body, html, attachmen
     ...(inReplyTo ? [`In-Reply-To: <${inReplyTo}@example.com>`, `References: <${inReplyTo}@example.com>`] : []),
     "MIME-Version: 1.0",
   ];
-  if (!html && !attachment) {
+  if (!html && attachments.length === 0) {
     return [...headers, "Content-Type: text/plain; charset=utf-8", "", body].join("\r\n");
   }
   const parts = [
@@ -24,7 +25,7 @@ function message({ from, to, subject, date, id, inReplyTo, body, html, attachmen
     ...(html ? [["Content-Type: text/html; charset=utf-8", "", html]] : []),
   ];
   const alternative = ["--alt", ...parts.flatMap((p) => [...p, "--alt"])].join("\r\n") + "--";
-  if (!attachment) {
+  if (attachments.length === 0) {
     return [...headers, 'Content-Type: multipart/alternative; boundary="alt"', "", alternative].join("\r\n");
   }
   return [
@@ -35,15 +36,21 @@ function message({ from, to, subject, date, id, inReplyTo, body, html, attachmen
     'Content-Type: multipart/alternative; boundary="alt"',
     "",
     alternative,
-    "--mix",
-    `Content-Type: ${attachment.type}; name="${attachment.name}"`,
-    `Content-Disposition: attachment; filename="${attachment.name}"`,
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(attachment.content).toString("base64"),
+    ...attachments.flatMap((a) => [
+      "--mix",
+      `Content-Type: ${a.type}; name="${a.name}"`,
+      `Content-Disposition: attachment; filename="${a.name}"`,
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from(a.content).toString("base64"),
+    ]),
     "--mix--",
   ].join("\r\n");
 }
+
+// A 2x2 green PNG and a one-page PDF, for the attachment previews.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNk0GDgYmBgYGBkYGBgAAACiAA/kzjzpgAAAABJRU5ErkJggg==", "base64");
+const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj 4 0 obj<</Length 52>>stream\nBT /F1 18 Tf 20 70 Td (Lemon cake: 3 lemons) Tj ET\nendstream endobj 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
 const day = 86_400_000;
 const now = Date.now();
@@ -93,6 +100,16 @@ function alexGmail() {
     date: new Date(now - 4 * 3_600_000), id: "trip-1",
     body: "Please sign the attached form by Friday.",
     attachment: { name: "field-trip.txt", type: "text/plain", content: "Field trip permission form\nSigned: ________\n" },
+  }));
+  out.push(message({
+    from: "Grandma <grandma@example.org>", to: "alex@example.com", subject: "Photos and the recipe",
+    date: new Date(now - 2 * 3_600_000), id: "files-1",
+    body: "The garden, the recipe, and something that should only download.",
+    attachments: [
+      { name: "garden.png", type: "image/png", content: PNG },
+      { name: "lemon-cake.pdf", type: "application/pdf", content: PDF },
+      { name: "drawing.svg", type: "image/svg+xml", content: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' },
+    ],
   }));
   return out;
 }

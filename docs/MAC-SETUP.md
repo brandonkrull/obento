@@ -118,7 +118,9 @@ Messages there can be read and flagged but not deleted or moved. In the browser,
 shows the same archive (sign in with the same name and password), and there **Write**, **Reply** and
 **Forward** send mail from your own email accounts: it goes out through Gmail (or your provider) as if you'd
 written it there, and shows in its Sent folder. Pictures from the internet stay hidden in the browser until you
-choose **Show pictures**, so senders can't tell when you opened their mail.
+choose **Show pictures**, so senders can't tell when you opened their mail. Pictures and PDFs attached to a message open
+right there. Gmail's keyboard shortcuts work too (**c** to write, **j**/**k** to move, **r** to reply, **⌘ Enter**
+to send; **?** lists them all).
 
 ### Google Photos import
 

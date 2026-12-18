@@ -1,6 +1,7 @@
-// One attachment, always as a download: never shown inside the app's own address, where an HTML or SVG file
-// could run as part of it.
+// One attachment: a download, or with ?view=1 shown in the browser when it's a kind that can't run code at the
+// app's own address (src/mail/attachments.ts). HTML, SVG and the rest are always downloads.
 
+import { viewable, viewHeaders } from "@/mail/attachments";
 import { folderFromSegments } from "@/mail/links";
 import { ArchiveUnavailable, attachmentOf, NotFound, SignInRefused } from "@/server/archive";
 import { signedIn, withArchive } from "@/server/mail";
@@ -12,7 +13,7 @@ function filenameHeader(filename: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ uid: string; index: string; folder: string[] }> }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Promise<{ uid: string; index: string; folder: string[] }> }): Promise<Response> {
   const credentials = await signedIn();
   if (credentials === null) return new Response("Sign in first.", { status: 401 });
   const { uid: rawUid, index: rawIndex, folder: segments } = await params;
@@ -23,6 +24,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ uid
     const raw = await withArchive(credentials, (archive) => archive.raw(folderFromSegments(segments), uid));
     const attachment = await attachmentOf(raw, index);
     if (attachment === null) return new Response("Not found.", { status: 404 });
+    const kind = new URL(request.url).searchParams.get("view") === "1" ? viewable(attachment.contentType, attachment.filename) : null;
+    if (kind !== null) {
+      return new Response(new Uint8Array(attachment.content), { headers: viewHeaders(kind, attachment.contentType, attachment.filename) });
+    }
     return new Response(new Uint8Array(attachment.content), {
       headers: {
         "Content-Type": attachment.contentType || "application/octet-stream",

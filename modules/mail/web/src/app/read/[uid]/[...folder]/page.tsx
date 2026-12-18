@@ -2,6 +2,7 @@ import { MessageView } from "@/components/MessageView";
 import { Shell } from "@/components/Shell";
 import { Unavailable } from "@/components/Unavailable";
 import { safeHtml } from "@/mail/html";
+import { folderLabel } from "@/mail/folders";
 import { folderFromSegments } from "@/mail/links";
 import { forPerson } from "@/server/pages";
 import { mailEnv } from "@/server/mail";
@@ -30,7 +31,7 @@ export default async function ReadPage({ params, searchParams }: Props) {
   const html = message.html === null ? null : safeHtml(message.html, message.inline, showPictures);
   return (
     <Shell person={person} folders={folders} current={folder}>
-      <MessageView message={message} html={html} showPictures={showPictures} timeZone={mailEnv().timeZone} />
+      <MessageView message={message} html={html} showPictures={showPictures} timeZone={mailEnv().timeZone} folderLabel={folderLabel(folder, folders)} />
     </Shell>
   );
 }
