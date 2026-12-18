@@ -75,3 +75,10 @@ export async function checkForMail(form: FormData): Promise<void> {
   await renewSession();
   redirect(withNotice(back, notice[0], notice[1]));
 }
+
+/** Marks a conversation read (MarkRead, once it's on screen). Quietly does nothing when it can't. */
+export async function markRead(account: string, thread: string): Promise<void> {
+  const credentials = await requirePerson();
+  if (!/^\d{1,20}$/.test(thread) || account.length === 0 || account.length > 200) return;
+  await liveAct(credentials, account, [thread], "read").catch(() => 0);
+}

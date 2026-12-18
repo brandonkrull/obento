@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTyping, nextRow, shortcutFor } from "./shortcuts";
+import { isTyping, neighbour, nextRow, shortcutFor } from "./shortcuts";
 
 describe("shortcuts", () => {
   it("leave fields being typed in alone", () => {
@@ -7,6 +7,8 @@ describe("shortcuts", () => {
     expect(isTyping({ tagName: "INPUT" })).toBe(true);
     expect(isTyping({ tagName: "DIV", isContentEditable: true })).toBe(true);
     expect(isTyping({ tagName: "A" })).toBe(false);
+    expect(isTyping({ tagName: "INPUT", type: "checkbox" })).toBe(false);
+    expect(isTyping({ tagName: "INPUT", type: "search" })).toBe(true);
     expect(isTyping(null)).toBe(false);
   });
 
@@ -26,5 +28,18 @@ describe("shortcuts", () => {
     expect(nextRow(4, 5, "j")).toBe(4);
     expect(nextRow(0, 5, "k")).toBe(0);
     expect(nextRow(0, 0, "j")).toBe(-1);
+  });
+});
+
+describe("neighbour", () => {
+  const list = ["/c/Gmail/1", "/c/Work/2?from=account", "/c/Gmail/3"];
+  it("goes down with j and up with k, from the list the message was opened from", () => {
+    expect(neighbour(list, "/c/Work/2", "j")).toBe("/c/Gmail/3");
+    expect(neighbour(list, "/c/Work/2", "k")).toBe("/c/Gmail/1");
+  });
+  it("stops at the ends and outside the list", () => {
+    expect(neighbour(list, "/c/Gmail/3", "j")).toBeNull();
+    expect(neighbour(list, "/c/Gmail/1", "k")).toBeNull();
+    expect(neighbour(list, "/c/Gmail/9", "j")).toBeNull();
   });
 });

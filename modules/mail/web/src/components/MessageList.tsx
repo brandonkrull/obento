@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { displayName, listDate } from "@/mail/format";
 import { folderHref, messageHref } from "@/mail/links";
 import type { MessagePage } from "@/mail/types";
+import { RememberList } from "./RememberList";
 
 interface Props {
   readonly folder: string;
@@ -37,6 +38,7 @@ export function MessageList({ folder, label, query, page, now, timeZone, aside }
           {aside}
         </div>
       </div>
+      <RememberList hrefs={page.messages.map((message) => messageHref(folder, message.uid))} />
       {page.messages.length === 0 ? (
         <p className="rounded-2xl border border-line bg-card px-5 py-8 text-center text-ink-soft">
           {searching ? "Nothing matches. Try fewer or different words." : "Nothing here yet."}

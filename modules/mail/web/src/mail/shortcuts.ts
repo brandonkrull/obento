@@ -31,11 +31,12 @@ export const SHORTCUTS: readonly { readonly group: string; readonly list: readon
     group: "Reading a message",
     list: [
       { keys: "r", what: "Reply" },
-      { keys: "a", what: "Reply all" },
+      { keys: "a", what: "Reply all (or reply, with no one else on it)" },
       { keys: "f", what: "Forward" },
       { keys: "s", what: "Star or unstar" },
       { keys: "Shift U", what: "Mark unread" },
       { keys: "u", what: "Back to the list" },
+      { keys: "j / k", what: "Next / previous in the list" },
     ],
   },
   {
@@ -55,11 +56,15 @@ export const SHORTCUTS: readonly { readonly group: string; readonly list: readon
 ];
 
 /** Whether a key press belongs to a field being typed in, so it isn't a shortcut. */
-export function isTyping(target: { readonly tagName?: string; readonly isContentEditable?: boolean } | null): boolean {
+export function isTyping(target: { readonly tagName?: string; readonly isContentEditable?: boolean; readonly type?: string } | null): boolean {
   if (target === null) return false;
   const tag = (target.tagName ?? "").toUpperCase();
+  // A choose box or a button takes no typing: shortcuts still work with one focused.
+  if (tag === "INPUT" && NOT_TYPED.has((target.type ?? "").toLowerCase())) return false;
   return target.isContentEditable === true || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
+
+const NOT_TYPED = new Set(["checkbox", "radio", "button", "submit", "reset"]);
 
 /** The shortcut a key press names, "g a" style for the two-key ones, or null. */
 export function shortcutFor(key: string, previous: string | null): string | null {
@@ -71,6 +76,14 @@ export function shortcutFor(key: string, previous: string | null): string | null
 
 /** Shortcuts that act on chosen conversations: with none chosen, they act on the focused one. */
 export const ON_CHOSEN = new Set(["e", "#", "I", "U", "!"]);
+
+/** Where j (next, older) or k (previous, newer) goes from an open message, in the list it was opened from
+ * (its links' paths, top to bottom); null at either end or when it isn't in that list. */
+export function neighbour(list: readonly string[], current: string, key: "j" | "k"): string | null {
+  const here = list.findIndex((href) => href.split("?")[0] === current);
+  if (here < 0) return null;
+  return list[key === "j" ? here + 1 : here - 1] ?? null;
+}
 
 /** The row to move to: j down, k up, staying inside the list; from nowhere, j and k start at the top. */
 export function nextRow(current: number, count: number, key: "j" | "k"): number {

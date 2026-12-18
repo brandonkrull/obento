@@ -1,11 +1,12 @@
 import { Conversation, type ConversationMessage } from "@/components/Conversation";
 import { LiveNotice } from "@/components/LiveNotice";
+import { MarkRead } from "@/components/MarkRead";
 import { Shell } from "@/components/Shell";
 import { Unavailable } from "@/components/Unavailable";
 import { safeHtml } from "@/mail/html";
 import { inInbox } from "@/mail/labels";
 import { parse } from "@/server/archive";
-import { liveAct, liveLabels, liveThread, LiveRefused, LiveUnavailable } from "@/server/live";
+import { liveLabels, liveThread, LiveRefused, LiveUnavailable } from "@/server/live";
 import { mailEnv } from "@/server/mail";
 import { forPerson } from "@/server/pages";
 import { notFound } from "next/navigation";
@@ -41,8 +42,6 @@ export default async function ConversationPage({ params, searchParams }: Props) 
           };
         }),
       );
-      // Opening a conversation reads it, as in Gmail.
-      if (messages.some((m) => !m.seen)) await liveAct(credentials, account, [thread], "read").catch(() => 0);
       const labels = answer.kind === "gmail" ? await allLabels : [];
       return { person: credentials.person, accounts, folders, answer, messages, labels, failed: null };
     } catch (error) {
@@ -66,7 +65,11 @@ export default async function ConversationPage({ params, searchParams }: Props) 
           This conversation can&rsquo;t be reached right now ({failed}). Its messages up to a few minutes ago are in All mail.
         </p>
       ) : (
-        <Conversation
+        <>
+          {/* Opening a conversation reads it, as in Gmail: marked once it's on screen, so the page doesn't wait
+              for Gmail, and a conversation fetched ahead (a focused row in the inbox) isn't marked unseen. */}
+          {messages.some((m) => !m.seen) ? <MarkRead account={account} thread={thread} /> : null}
+          <Conversation
           account={account}
           address={answer.address}
           kind={answer.kind}
@@ -78,7 +81,8 @@ export default async function ConversationPage({ params, searchParams }: Props) 
           showPictures={showPictures}
           inboxHref={inboxHref}
           timeZone={mailEnv().timeZone}
-        />
+          />
+        </>
       )}
     </Shell>
   );
