@@ -5,7 +5,7 @@
 // chosen ones, or on the focused one when none is (components/Shortcuts.tsx). It shows itself again when the
 // mail changes (new mail, or read or archived elsewhere), but not while something is chosen: then once nothing is.
 
-import { Archive, ChevronLeft, ChevronRight, MailOpen, Mail, ShieldAlert, Star, Trash2 } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, MailOpen, Mail, Paperclip, ShieldAlert, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -147,6 +147,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                     {thread.count > 1 ? <span className="ml-1 text-xs font-normal text-ink-soft">{thread.count}</span> : null}
                   </span>
                   <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft">
+                    {thread.attachments ? <Paperclip className="size-3.5" aria-label="Has attachments" /> : null}
                     {thread.starred ? <Star className="size-3.5 fill-current text-accent" aria-label="Starred" /> : null}
                     {showAccount ? <span className="hidden max-w-40 truncate sm:inline">{thread.address}</span> : null}
                     <time dateTime={new Date(thread.latest.arrived * 1000).toISOString()}>{listDate(thread.latest.arrived * 1000, now, timeZone)}</time>

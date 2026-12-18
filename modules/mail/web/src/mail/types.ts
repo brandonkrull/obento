@@ -104,6 +104,8 @@ export interface LiveThread {
   readonly count: number;
   readonly unread: boolean;
   readonly starred: boolean;
+  /** Whether any of its messages has a file attached (pictures in a message's own layout don't count). */
+  readonly attachments: boolean;
 }
 
 export interface LiveInbox {
