@@ -15,6 +15,7 @@ describe("shortcuts", () => {
   it("read g then a key as one shortcut", () => {
     expect(shortcutFor("a", "g")).toBe("g a");
     expect(shortcutFor("d", "g")).toBe("g d");
+    expect(shortcutFor("u", "g")).toBe("g u");
     expect(shortcutFor("x", "g")).toBeNull();
     expect(shortcutFor("a", null)).toBe("a");
     expect(shortcutFor("U", null)).toBe("U");
