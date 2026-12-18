@@ -5,6 +5,7 @@ const DONE: Record<string, (n: number) => string> = {
   deleted: (n) => (n === 1 ? "Moved to the trash. A copy stays in All mail." : `Moved ${n} messages to the trash. Copies stay in All mail.`),
   spam: (n) => (n === 1 ? "Marked as spam. A copy stays in All mail." : `Marked ${n} messages as spam. Copies stay in All mail.`),
   inbox: () => "Moved back to the inbox.",
+  checked: () => "Checked. New mail shows up in your inbox as it arrives, and here at home within a minute or so.",
 };
 
 export function LiveNotice({ done, problem }: { readonly done?: string; readonly problem?: string }) {

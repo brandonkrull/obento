@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy just-arrived mail into the mail archive (accounts mail-live heard new mail for)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/obento/modules/mail/mail-sync.sh --signalled
+TimeoutStartSec=1h
+Nice=10
+IOSchedulingClass=idle

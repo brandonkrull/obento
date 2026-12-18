@@ -10,6 +10,7 @@ import os
 import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -121,6 +122,32 @@ class Gmail(unittest.TestCase):
         write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"))
         live.warm_once()
         self.assertNotIn(("sam", "Gmail", "inbox"), live._remotes)
+
+    def test_new_mail_is_pushed_and_asks_for_a_sync(self):
+        signal = tempfile.mkdtemp()
+        live.SIGNAL = signal
+        watcher = live.Watcher(live.account_of("alex", "Gmail"))
+        threading.Thread(target=watcher.run, daemon=True).start()
+        try:
+            since = live.wait_for_change("alex", -1)
+            time.sleep(0.5)                                # the watcher is in IDLE by now
+            fake.add(sample_message("Coach <coach@club.example>", "alex@example.com", "Rain", "Cancelled",
+                                    NOW, "t-rain@club.example"))
+            started = time.monotonic()
+            self.assertNotEqual(live.wait_for_change("alex", since), since)
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertEqual(os.listdir(signal), ["alex-Gmail"])
+        finally:
+            watcher.stopped = True
+            live.SIGNAL = ""
+
+    def test_nothing_new_means_the_wait_ends_unchanged(self):
+        wait, live.CHANGES_WAIT = live.CHANGES_WAIT, 0.2
+        try:
+            now = live.wait_for_change("sam", -1)
+            self.assertEqual(live.wait_for_change("sam", now), now)
+        finally:
+            live.CHANGES_WAIT = wait
 
     def test_a_dropped_idle_connection_is_replaced_quickly(self):
         r = live.remote(live.account_of("alex", "Gmail"), "inbox")
@@ -269,28 +296,45 @@ class WithArchive(unittest.TestCase):
         self.assertTrue(flags_ok)
         self.assertNotIn(b"\\Deleted", data[0])
 
-    def test_a_message_the_sync_hasnt_copied_is_kept_before_it_goes(self):
-        unique = f"t-new-{datetime.now().timestamp()}@club.example"
+    def copies(self, message_id):
+        """How many recent messages in alex's Gmail folder have exactly this Message-ID."""
+        conn = imaplib.IMAP4("127.0.0.1", 31143)
+        conn.login("alex", "alex-password")
+        conn.select("Gmail", readonly=True)
+        # By date, not Dovecot's search index, which may not have the newest message yet.
+        typ, data = conn.uid("SEARCH", "SINCE", live.imap_date(NOW.timestamp() - 3 * 86400))
+        found = 0
+        uids = live.search_uids(data)
+        if uids:
+            typ, data = conn.uid("FETCH", ",".join(uids), "(UID BODY.PEEK[HEADER])")
+            for f in live.fetch_items(data):
+                header = live.item(f, "BODY[HEADER]") or b""
+                found += message_id in header.decode()
+        conn.logout()
+        return found
+
+    def trash(self, unique):
         message = fake.add(sample_message("Coach <coach@club.example>", "alex@example.com", "Brand new", "just now",
                                           NOW, unique))
         live.remote(live.account_of("alex", "Gmail")).act([str(message.thread)], "trash", "", live.keep_in_archive)
         self.assertEqual(message.place, "trash")
-        conn = imaplib.IMAP4("127.0.0.1", 31143)
-        conn.login("alex", "alex-password")
-        conn.select("Gmail", readonly=True)
-        typ, data = conn.uid("SEARCH", "HEADER", "Message-ID", f'"<{unique}>"')
-        conn.logout()
-        self.assertEqual(len(data[0].split()), 1)
+        return message
+
+    def test_a_message_the_sync_hasnt_copied_is_kept_before_it_goes(self):
+        unique = f"t-new-{datetime.now().timestamp()}@club.example"
+        message = self.trash(unique)
+        self.assertEqual(self.copies(f"<{unique}>"), 1)
         # Deleting it again (Gmail's trash emptied and the same message seen again) doesn't copy it twice.
         message.place = "all"
         live.remote(live.account_of("alex", "Gmail")).act([str(message.thread)], "trash", "", live.keep_in_archive)
-        conn = imaplib.IMAP4("127.0.0.1", 31143)
-        conn.login("alex", "alex-password")
-        conn.select("Gmail", readonly=True)
-        typ, data = conn.uid("SEARCH", "HEADER", "Message-ID", f'"<{unique}>"')
-        conn.logout()
-        self.assertEqual(len(data[0].split()), 1)
+        self.assertEqual(self.copies(f"<{unique}>"), 1)
 
+    def test_a_near_match_in_the_archive_is_not_taken_for_the_message(self):
+        # Dovecot's search finds Message-IDs that share words with the one asked for; only an exact one counts.
+        stamp = datetime.now().timestamp()
+        self.trash(f"t-near-{stamp}@club.example")
+        self.trash(f"t-near-{stamp}-2@club.example")
+        self.assertEqual(self.copies(f"<t-near-{stamp}-2@club.example>"), 1)
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@
 import { redirect } from "next/navigation";
 import { byAccount } from "@/mail/selection";
 import type { LiveAction } from "@/mail/types";
-import { liveAct, LiveRefused, LiveUnavailable } from "@/server/live";
+import { liveAct, liveCheck, LiveRefused, LiveUnavailable } from "@/server/live";
 import { renewSession, requirePerson } from "@/server/mail";
 
 const ACTIONS = new Set<LiveAction>(["archive", "inbox", "trash", "spam", "read", "unread", "star", "unstar", "label", "unlabel"]);
@@ -59,4 +59,19 @@ export async function act(form: FormData): Promise<void> {
   if (problem !== null) redirect(withNotice(safeBack(form.get("back")), "problem", problem));
   const done = DONE[action];
   redirect(done !== undefined && changed > 0 ? withNotice(back, "done", `${done}:${changed}`) : back);
+}
+
+/** Copies the person's accounts into the archive now (the inboxes are live already), then back to the page. */
+export async function checkForMail(form: FormData): Promise<void> {
+  const credentials = await requirePerson();
+  const back = safeBack(form.get("back"));
+  let notice: [string, string];
+  try {
+    notice = (await liveCheck(credentials)) ? ["done", "checked"] : ["problem", "This computer isn't set up to copy mail on request yet."];
+  } catch (error) {
+    if (!(error instanceof LiveRefused || error instanceof LiveUnavailable)) throw error;
+    notice = ["problem", error.message];
+  }
+  await renewSession();
+  redirect(withNotice(back, notice[0], notice[1]));
 }

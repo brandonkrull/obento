@@ -24,6 +24,12 @@ Python's standard library only. Settings (from compose.yml):
   MAIL_LIVE_PORT     where this listens (8080)
   MAIL_LIVE_PLAIN    "1" lets accounts on ports other than 993 sign in without TLS (the local test setup only)
   MAIL_LIVE_GMAIL    Gmail's IMAP address, host:port (imap.gmail.com:993; the tests point it at a fake)
+  MAIL_LIVE_SIGNAL   folder where new mail leaves a file per account (<person>-<folder>); a systemd path unit
+                     (obento-mailsync-now.path) copies those accounts into the archive right away. Unset: none
+
+New mail is pushed, not polled: one more connection per account waits in IMAP IDLE on its inbox. Whatever it
+hears (new mail, mail read or archived elsewhere) moves the person's change counter, which the mail app waits on
+(GET /changes?since=<n>) to refresh an open inbox; new mail also asks for that account's archive sync.
 """
 import base64
 import email
@@ -36,6 +42,7 @@ import imaplib
 import json
 import os
 import re
+import select
 import sys
 import threading
 import time
@@ -62,6 +69,9 @@ LANES = ("inbox", "mail")
 WARM_EVERY = 60
 KEEP_ALIVE = 240
 RETRY_REFUSED = 1800
+SIGNAL = os.environ.get("MAIL_LIVE_SIGNAL", "")
+IDLE_RENEW = 540                               # servers may end an IDLE after 30 minutes; Gmail's NAT sooner
+CHANGES_WAIT = 25
 # A connection unused this long is checked with a quick NOOP before use: a home router may have dropped it
 # without either side noticing, and a command on it would otherwise wait the whole TIMEOUT.
 IDLE_CHECK = 60
@@ -807,9 +817,143 @@ def keep_warm():
     while True:
         try:
             warm_once()
+            keep_watching()
         except Exception as e:                 # the next round tries again
             log(error=e.__class__.__name__, detail=str(e)[:200], during="keeping connections open")
         time.sleep(WARM_EVERY)
+
+
+# ------------------------------------------------------------------------------------------- push
+
+_changes = threading.Condition()
+_versions = {}
+# A counter per person that starts from the clock, so a page that knew the one before a restart refreshes once.
+_start = int(time.time())
+
+
+def changed(person):
+    with _changes:
+        _versions[person] = _versions.get(person, _start) + 1
+        _changes.notify_all()
+
+
+def wait_for_change(person, since):
+    """The person's change counter once it differs from since (or after CHANGES_WAIT seconds, unchanged)."""
+    deadline = time.monotonic() + CHANGES_WAIT
+    with _changes:
+        while _versions.get(person, _start) == since and time.monotonic() < deadline:
+            _changes.wait(deadline - time.monotonic())
+        return _versions.get(person, _start)
+
+
+def ask_for_sync(account):
+    """Leaves a file the path unit picks up: copy this account into the archive now, not at the next timer."""
+    if not SIGNAL or not re.fullmatch(r"[A-Za-z0-9._@+-]+", f"{account.person}-{account.folder}"):
+        return
+    try:
+        with open(os.path.join(SIGNAL, f"{account.person}-{account.folder}"), "w"):
+            pass
+    except OSError as e:
+        log(person=account.person, account=account.folder, error="couldn't ask for a sync", detail=str(e)[:200])
+
+
+def readable(conn, seconds):
+    """Whether the server said something within seconds (TLS may hold bytes already read off the socket)."""
+    pending = getattr(conn.sock, "pending", None)
+    if pending is not None and pending():
+        return True
+    return bool(select.select([conn.sock], [], [], seconds)[0])
+
+
+class Watcher:
+    """Waits in IDLE on one account's inbox and reports what it hears."""
+
+    def __init__(self, account):
+        self.account = account
+        self.stopped = False
+
+    def run(self):
+        pause = 5
+        while not self.stopped:
+            try:
+                self.watch()
+                pause = 5
+            except Unreachable as e:
+                log(person=self.account.person, account=self.account.folder, watching="stopped", detail=str(e)[:200])
+                pause = RETRY_REFUSED if "refused" in str(e) else min(pause * 2, 300)
+            except (imaplib.IMAP4.error, OSError) as e:
+                pause = min(pause * 2, 300)
+                log(person=self.account.person, account=self.account.folder, watching="dropped", detail=str(e)[:200])
+            deadline = time.monotonic() + pause
+            while not self.stopped and time.monotonic() < deadline:
+                time.sleep(1)
+
+    def watch(self):
+        r = Remote(self.account)
+        r.connect()
+        conn = r.conn
+        try:
+            if "IDLE" not in conn.capabilities:
+                log(person=self.account.person, account=self.account.folder, watching="no IDLE, not pushed")
+                self.stopped = True
+                return
+            # Unbuffered, so readable() sees every byte the server sent (a buffered reader could hold some back).
+            conn.file = conn.sock.makefile("rb", buffering=0)
+            r.select("INBOX")
+            while not self.stopped:
+                self.idle_once(conn)
+        finally:
+            r.close()
+
+    def idle_once(self, conn):
+        tag = conn._new_tag().decode()
+        conn.send(f"{tag} IDLE\r\n".encode())
+        if not conn.readline().startswith(b"+"):
+            raise imaplib.IMAP4.abort("IDLE refused")
+        heard = []
+        if readable(conn, IDLE_RENEW):
+            heard.append(conn.readline())
+            while readable(conn, 1):           # a burst (several messages at once) is one change
+                heard.append(conn.readline())
+        conn.send(b"DONE\r\n")
+        while True:
+            line = conn.readline()
+            if not line:
+                raise imaplib.IMAP4.abort("connection closed")
+            if line.startswith(tag.encode()):
+                conn.tagged_commands.pop(tag.encode(), None)
+                break
+            heard.append(line)
+        self.report(heard)
+
+    def report(self, heard):
+        """'* 12 EXISTS' is new mail; EXPUNGE (gone from the inbox) and FETCH (read, starred) are changes too."""
+        untagged = [line.split() for line in heard if line.startswith(b"* ")]
+        if any(len(words) > 1 and words[1].upper() == b"BYE" for words in untagged):
+            raise imaplib.IMAP4.abort("the server ended the connection")
+        kinds = {words[2].upper() for words in untagged if len(words) > 2}
+        if not kinds & {b"EXISTS", b"EXPUNGE", b"FETCH"}:
+            return
+        if b"EXISTS" in kinds:
+            ask_for_sync(self.account)
+        changed(self.account.person)
+
+
+_watchers = {}
+
+
+def keep_watching():
+    """One watcher per listed account; a removed account's (or one whose password changed) stops."""
+    current = {(a.person, a.folder): a for a in read_accounts()}
+    for key, w in list(_watchers.items()):
+        account = current.get(key)
+        if account is None or account.password != w.account.password or account.server != w.account.server:
+            w.stopped = True
+            del _watchers[key]
+    for key, account in current.items():
+        if key not in _watchers:
+            w = _watchers[key] = Watcher(account)
+            threading.Thread(target=w.run, daemon=True).start()
 
 
 # ------------------------------------------------------------------------------------------- the archive's copy
@@ -822,6 +966,29 @@ def keep_secret():
 def archive_folder(account):
     """Where the sync keeps this account's inbox mail: Gmail's All Mail copy, or <folder>/INBOX for others."""
     return account.folder if account.gmail else f"{account.folder}/INBOX"
+
+
+def search_uids(data):
+    """The UIDs in a SEARCH answer (Dovecot may add progress lines while its index catches up)."""
+    return [n.decode() for line in data if isinstance(line, bytes) for n in line.split() if n.isdigit()]
+
+
+def holds(conn, message_id, since):
+    """Whether the selected archive folder has a message with exactly this Message-ID. Dovecot's search answers
+    from its full-text index, which also finds near matches (shared words), so each candidate is checked."""
+    typ, data = conn.uid("SEARCH", "SINCE", since, "HEADER", "Message-ID", imap_quote(message_id))
+    candidates = search_uids(data) if typ == "OK" else []
+    if not candidates:
+        return False
+    typ, data = conn.uid("FETCH", ",".join(candidates), "(UID BODY.PEEK[HEADER])")
+    if typ != "OK":
+        return False
+    for f in fetch_items(data):
+        header = item(f, "BODY[HEADER]") or b""
+        found = email.message_from_bytes(header if isinstance(header, bytes) else b"", policy=email.policy.compat32)
+        if " ".join(str(found.get("Message-ID", "")).split()) == message_id:
+            return True
+    return False
 
 
 def keep_in_archive(account, messages):
@@ -845,11 +1012,8 @@ def keep_in_archive(account, messages):
             raw = base64.b64decode(message["raw"])
             header = email.message_from_bytes(raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n", policy=email.policy.compat32)
             message_id = " ".join(str(header.get("Message-ID", "")).split())
-            if message_id:
-                since = imap_date(message["arrived"] - 2 * 86400)
-                typ, data = conn.uid("SEARCH", "SINCE", since, "HEADER", "Message-ID", imap_quote(message_id))
-                if typ == "OK" and data and data[0] and data[0].split():
-                    continue
+            if message_id and holds(conn, message_id, imap_date(message["arrived"] - 2 * 86400)):
+                continue
             when = datetime.fromtimestamp(message["arrived"] or time.time(), timezone.utc)
             flags = "(\\Seen)" if message["seen"] else "()"
             typ, data = conn.append(folder, flags, imaplib.Time2Internaldate(when), raw)
@@ -931,6 +1095,14 @@ def answer(person, method, path, query, body):
         return {"account": account.folder, "message": remote(account).message(query.get("id", ""))}
     if method == "GET" and path == "/labels":
         return {"labels": remote(account_of(person, query.get("account", "")), "inbox").labels()}
+    if method == "GET" and path == "/changes":
+        since = query.get("since", "")
+        return {"version": wait_for_change(person, int(since) if since.isdigit() else -1)}
+    if method == "POST" and path == "/check":
+        # "Check for new mail": the archive copies this person's accounts now (the inboxes are always live).
+        for account in accounts_of(person):
+            ask_for_sync(account)
+        return {"asked": bool(SIGNAL)}
     if method == "POST" and path == "/act":
         account = account_of(person, str(body.get("account", "")))
         action = str(body.get("action", ""))
@@ -995,7 +1167,7 @@ class Handler(BaseHTTPRequestHandler):
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             result = answer(person, method, url.path, query, body)
             took = time.monotonic() - started
-            if took > SLOW_REQUEST:
+            if took > SLOW_REQUEST and url.path != "/changes":     # that one waits on purpose
                 log(person=person, slow=url.path, account=query.get("account", body.get("account", "")), seconds=f"{took:.1f}")
             return self.reply(200, result)
         except Refused as e:

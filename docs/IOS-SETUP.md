@@ -101,7 +101,7 @@ mail. Keep using your email as usual for everything else.
 Messages there can be read and flagged but not deleted or moved. For your real inboxes (archive, delete and
 label mail as in Gmail, with the copy at home kept), and to write or answer mail, open `https://mail.<your
 domain>` in Safari and sign in with the same name and password; **Share → Add to Home Screen** keeps it one tap
-away.
+away. New mail shows up there by itself while it's open.
 
 ### ntfy (server alerts, for whoever looks after the server)
 

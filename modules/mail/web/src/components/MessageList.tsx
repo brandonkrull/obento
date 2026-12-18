@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { displayName, listDate } from "@/mail/format";
 import { folderHref, messageHref } from "@/mail/links";
 import type { MessagePage } from "@/mail/types";
@@ -13,13 +14,15 @@ interface Props {
   readonly page: MessagePage;
   readonly now: number;
   readonly timeZone: string | undefined;
+  /** Beside the count (Check for new mail). */
+  readonly aside?: ReactNode;
 }
 
 function count(total: number): string {
   return `${total.toLocaleString("en-US")} ${total === 1 ? "message" : "messages"}`;
 }
 
-export function MessageList({ folder, label, query, page, now, timeZone }: Props) {
+export function MessageList({ folder, label, query, page, now, timeZone, aside }: Props) {
   const searching = query.trim() !== "";
   return (
     <section aria-labelledby="list-title">
@@ -27,9 +30,12 @@ export function MessageList({ folder, label, query, page, now, timeZone }: Props
         <h1 id="list-title" className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
           {searching ? `Results in ${label}` : label}
         </h1>
-        <p className="text-sm text-ink-soft">
-          {searching ? `${count(page.total)} for “${query.trim()}”` : count(page.total)}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-sm text-ink-soft">
+            {searching ? `${count(page.total)} for “${query.trim()}”` : count(page.total)}
+          </p>
+          {aside}
+        </div>
       </div>
       {page.messages.length === 0 ? (
         <p className="rounded-2xl border border-line bg-card px-5 py-8 text-center text-ink-soft">

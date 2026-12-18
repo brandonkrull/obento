@@ -58,6 +58,8 @@ if ! cmp -s "$MODULE_DIR/mail-live.py" "$SSD_DATA/mail/live-app/mail-live.py"; t
   fi
 fi
 install -d -m 750 -o root -g 10004 "$SSD_DATA/mail/live"
+# Where mail-live asks for an account's archive sync when new mail arrives (obento-mailsync-now.path, below).
+install -d -m 700 -o 10004 -g 10004 "$SSD_DATA/mail/live-signal"
 if [[ ! -s "$SSD_DATA/mail/live/keep-secret" ]] || ! grep -q '^keep:' "$SSD_DATA/mail/auth/masters"; then
   ( source "$MODULE_DIR/accounts.sh"
     install -m 640 -o root -g 10004 /dev/null "$SSD_DATA/mail/live/keep-secret"
@@ -128,9 +130,15 @@ fi
 # Roundcube's settings and database, from before the mail app replaced it (2026-12): nothing reads them now.
 # Left in place; RUNBOOK "Mail archive" says when they can go.
 
-# Every 5 minutes: new Gmail messages into the archive.
-for u in obento-mailsync.service obento-mailsync.timer; do
+# Every 5 minutes: new Gmail messages into the archive; and right away for an account mail-live heard new mail
+# for (the path unit watches the folder it leaves a file in, which follows the data to /tank).
+for u in obento-mailsync.service obento-mailsync.timer obento-mailsync-now.service; do
   install_conf 644 root "$MODULE_DIR/$u" "/etc/systemd/system/$u"
 done
+mailsync_path="$(mktemp)"
+sed "s|@SIGNAL@|$SSD_DATA/mail/live-signal|" "$MODULE_DIR/obento-mailsync-now.path" > "$mailsync_path"
+install_conf 644 root "$mailsync_path" /etc/systemd/system/obento-mailsync-now.path
+rm -f "$mailsync_path"
 systemctl daemon-reload
-systemctl enable --now obento-mailsync.timer
+systemctl enable --now obento-mailsync.timer obento-mailsync-now.path
+restart_if_stale obento-mailsync-now.path /etc/systemd/system/obento-mailsync-now.path

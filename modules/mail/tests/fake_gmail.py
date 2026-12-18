@@ -10,6 +10,8 @@ Tests start it in-process (FakeGmail) and look at .messages to see what changed.
 """
 import argparse
 import re
+import select
+import signal
 import socketserver
 import threading
 import time
@@ -86,12 +88,13 @@ class FakeGmail:
         self.logins = 0
         self.commands = []                     # every command line received, for tests that count them
         self.sessions = []
+        self.version = 0                       # moves with each new message, for sessions waiting in IDLE
         self.muted = set()                     # sessions that hear commands but never answer (a dropped line)
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
             def handle(self):
-                Session(fake, self.rfile, self.wfile).run()
+                Session(fake, self.rfile, self.wfile, self.connection).run()
 
         socketserver.ThreadingTCPServer.allow_reuse_address = True    # restarting it right away works
         self.server = socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler)
@@ -103,6 +106,7 @@ class FakeGmail:
             uid = len(self.messages) + 1
             message = Message(uid, raw, thread or 9_000_000_000 + uid, labels, flags, arrived)
             self.messages.append(message)
+            self.version += 1
             return message
 
     def start(self):
@@ -120,8 +124,8 @@ class FakeGmail:
 
 
 class Session:
-    def __init__(self, fake, rfile, wfile):
-        self.fake, self.rfile, self.wfile = fake, rfile, wfile
+    def __init__(self, fake, rfile, wfile, connection):
+        self.fake, self.rfile, self.wfile, self.connection = fake, rfile, wfile, connection
         self.selected, self.readonly, self.authed = None, True, False
         with fake.lock:
             fake.sessions.append(self)
@@ -196,6 +200,19 @@ class Session:
             self.send(f"* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)\r\n* {count} EXISTS\r\n"
                       f"* 0 RECENT\r\n* OK [UIDVALIDITY 11] UIDs valid.\r\n")
             return self.send(f"{tag} OK [{'READ-ONLY' if self.readonly else 'READ-WRITE'}] {folder} selected.\r\n")
+        if command == "IDLE":
+            # Until DONE: "* n EXISTS" whenever a message is added, as Gmail does for the selected folder.
+            self.send("+ idling\r\n")
+            seen = fake.version
+            while not select.select([self.connection], [], [], 0.05)[0]:
+                if fake.version != seen:
+                    seen = fake.version
+                    with fake.lock:
+                        count = sum(1 for m in fake.messages if m.in_folder(self.selected))
+                    self.send(f"* {count} EXISTS\r\n")
+            if not self.rfile.readline():
+                return False
+            return self.send(f"{tag} OK IDLE terminated (Success)\r\n")
         if command in ("CLOSE", "UNSELECT"):
             self.selected = None
             return self.send(f"{tag} OK Returned to authenticated state.\r\n")
@@ -358,7 +375,13 @@ def main():
     fake.add(sample_message("Old News <news@old.example>", args.address, "Last month's newsletter",
                             "Already archived.", now - timedelta(days=30), "live-old-1@old.example"), labels=())
     fake.start()
-    print(f"fake Gmail on 127.0.0.1:{fake.port} for {args.address}", flush=True)
+
+    def deliver(*_):
+        """kill -USR1 <pid>: a new message arrives, for trying push by hand."""
+        fake.add(sample_message("Neighbour <hello@street.example>", args.address, "Your parcel is here",
+                                "Left it on our porch.", datetime.now(timezone.utc), f"live-{time.time()}@street.example"))
+    signal.signal(signal.SIGUSR1, deliver)
+    print(f"fake Gmail on 127.0.0.1:{fake.port} for {args.address} (kill -USR1 delivers new mail)", flush=True)
     threading.Event().wait()
 
 

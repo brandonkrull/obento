@@ -2,16 +2,19 @@
 
 // A live inbox: conversations newest first, each with a box to choose it; with any chosen, the toolbar acts on
 // them (archive, delete, read, unread, spam). x chooses the focused one; e, #, Shift-I, Shift-U and ! act on the
-// chosen ones, or on the focused one when none is (components/Shortcuts.tsx).
+// chosen ones, or on the focused one when none is (components/Shortcuts.tsx). It shows itself again when the
+// mail changes (new mail, or read or archived elsewhere), but not while something is chosen: then once nothing is.
 
 import { Archive, ChevronLeft, ChevronRight, MailOpen, Mail, ShieldAlert, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { act } from "@/app/live/actions";
 import { listDate } from "@/mail/format";
 import { ownLabels } from "@/mail/labels";
 import { selectionKey } from "@/mail/selection";
 import type { LiveInbox } from "@/mail/types";
+import { useLiveChanges } from "./useLiveChanges";
 
 interface Props {
   readonly inbox: LiveInbox;
@@ -35,6 +38,22 @@ function pageHref(here: string, query: string, page: number): string {
 
 export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const router = useRouter();
+  // News while something is chosen waits (behind) until nothing is, so the list doesn't change under the choice.
+  const choosing = useRef(false);
+  const behind = useRef(false);
+  useEffect(() => {
+    choosing.current = chosen.size > 0;
+    if (choosing.current || !behind.current) return;
+    behind.current = false;
+    router.refresh();
+  }, [chosen, router]);
+  useLiveChanges(
+    useCallback(() => {
+      if (choosing.current) behind.current = true;
+      else router.refresh();
+    }, [router]),
+  );
   const back = pageHref(here, query, inbox.page);
   const toggle = (key: string, on: boolean) =>
     setChosen((current) => {
