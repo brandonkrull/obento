@@ -9,6 +9,7 @@ import { parseAddressList } from "@/mail/compose";
 import { DRAFTS, EVERYTHING } from "@/mail/folders";
 import { folderHref } from "@/mail/links";
 import { attachmentOf, ArchiveUnavailable } from "@/server/archive";
+import { liveEnabled, liveMessage, LiveRefused, LiveUnavailable } from "@/server/live";
 import { accountsFor, mailEnv, renewSession, requirePerson, withArchive } from "@/server/mail";
 import { buildDraft, send, SendRefused, type Outgoing } from "@/server/outgoing";
 
@@ -41,8 +42,13 @@ export async function write(_previous: WriteState, form: FormData): Promise<Writ
     return { error: "Add someone to send this to." };
   }
 
+  const sourceKind = String(form.get("sourceKind") ?? "");
   const sourceFolder = String(form.get("sourceFolder") ?? "");
   const sourceUid = positive(form.get("sourceUid"));
+  const sourceAccount = String(form.get("sourceAccount") ?? "");
+  const sourceId = String(form.get("sourceId") ?? "");
+  const backValue = String(form.get("back") ?? "");
+  const back = backValue.startsWith("/") && !backValue.startsWith("//") ? backValue : null;
   const draftUid = positive(form.get("draftUid"));
   const keep = form.getAll("keep").map(Number).filter((n) => Number.isSafeInteger(n) && n >= 0);
   const files = form.getAll("files").filter((file): file is File => file instanceof File && file.size > 0);
@@ -50,8 +56,11 @@ export async function write(_previous: WriteState, form: FormData): Promise<Writ
   try {
     return await withArchive(credentials, async (archive) => {
       const attachments: Outgoing["attachments"][number][] = [];
-      if (sourceFolder && sourceUid !== null && keep.length) {
-        const raw = await archive.raw(sourceFolder, sourceUid);
+      if (keep.length && ((sourceKind === "archive" && sourceFolder && sourceUid !== null) || (sourceKind === "live" && sourceAccount && /^\d{1,20}$/.test(sourceId)))) {
+        const raw =
+          sourceKind === "live"
+            ? Buffer.from((await liveMessage(credentials, sourceAccount, sourceId)).raw, "base64")
+            : await archive.raw(sourceFolder, sourceUid ?? 0);
         for (const index of keep) {
           const attachment = await attachmentOf(raw, index);
           if (attachment) attachments.push(attachment);
@@ -95,10 +104,13 @@ export async function write(_previous: WriteState, form: FormData): Promise<Writ
       }
       if (draftUid !== null) await archive.deleteDraft(draftUid).catch(() => undefined);
       await renewSession();
-      redirect(`${folderHref(EVERYTHING)}?sent=1`);
+      const after = back ?? (liveEnabled() ? "/inbox" : folderHref(EVERYTHING));
+      redirect(`${after}${after.includes("?") ? "&" : "?"}sent=1`);
     });
   } catch (error) {
-    if (error instanceof ArchiveUnavailable) return { error: "Your mail can't be reached right now. Nothing was sent; try again in a minute." };
+    if (error instanceof ArchiveUnavailable || error instanceof LiveUnavailable || error instanceof LiveRefused) {
+      return { error: "Your mail can't be reached right now. Nothing was sent; try again in a minute." };
+    }
     throw error;
   }
 }

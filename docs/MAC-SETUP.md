@@ -115,7 +115,9 @@ answer mail from it (below).
    Search works across all of it, old messages included.
 
 Messages there can be read and flagged but not deleted or moved. In the browser, `https://mail.<your domain>`
-shows the same archive (sign in with the same name and password), and there **Write**, **Reply** and
+opens on your real inboxes (sign in with the same name and password): there you can archive, delete, label and
+mark mail read just as in Gmail, and it happens in Gmail too, while the copy at home keeps everything, even what
+you delete. The same page shows the archive under **Kept at home**, and **Write**, **Reply** and
 **Forward** send mail from your own email accounts: it goes out through Gmail (or your provider) as if you'd
 written it there, and shows in its Sent folder. Pictures from the internet stay hidden in the browser until you
 choose **Show pictures**, so senders can't tell when you opened their mail. Pictures and PDFs attached to a message open

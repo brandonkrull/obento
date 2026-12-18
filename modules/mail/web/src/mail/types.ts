@@ -84,3 +84,45 @@ export interface InlineImage {
   readonly contentType: string;
   readonly base64: string;
 }
+
+/** A conversation in a live inbox (mail-live): Gmail's own, or a single message on other servers. */
+export interface LiveThread {
+  readonly account: string;
+  readonly address: string;
+  readonly thread: string;
+  readonly latest: {
+    readonly id: string;
+    readonly from: Address | null;
+    readonly subject: string;
+    /** Seconds since 1970. */
+    readonly arrived: number;
+    readonly preview: string;
+    readonly labels: readonly string[];
+  };
+  readonly people: readonly string[];
+  readonly count: number;
+  readonly unread: boolean;
+  readonly starred: boolean;
+}
+
+export interface LiveInbox {
+  readonly threads: readonly LiveThread[];
+  readonly total: number;
+  readonly unread: number;
+  readonly page: number;
+  readonly more: boolean;
+  /** Accounts that couldn't be reached, and why. */
+  readonly problems: readonly { readonly account: string; readonly address: string; readonly problem: string }[];
+}
+
+/** One message of a live conversation, as mail-live sends it (the raw message, base64). */
+export interface LiveRawMessage {
+  readonly id: string;
+  readonly arrived: number;
+  readonly seen: boolean;
+  readonly flagged: boolean;
+  readonly labels: readonly string[];
+  readonly raw: string;
+}
+
+export type LiveAction = "archive" | "inbox" | "trash" | "spam" | "read" | "unread" | "star" | "unstar" | "label" | "unlabel";

@@ -1,0 +1,908 @@
+#!/usr/bin/env python3
+"""Live mail for the mail app (module mail; RUNBOOK "Mail archive").
+
+The mail app shows each person's real inboxes and acts on them: archive, delete, mark read or unread, star,
+labels and spam, in Gmail (or the account's own IMAP server) itself. This service is the only part that holds
+the accounts' passwords; the mail app never sees them. It listens on Docker's network only.
+
+Every request carries the person's archive name and password (HTTP Basic), which this service checks with
+Dovecot, as mail-send does, and then it acts only on that person's accounts.
+
+Deleting never loses mail: before a message goes to the provider's trash (or spam), this service makes sure the
+archive holds it, copying it in through the keep login (<person>*keep, which may only look, read and add) when
+the sync hasn't yet. The sync recognises it by its
+Message-ID afterwards and doesn't copy it again.
+
+Gmail: conversations are Gmail's own (X-GM-THRID), search is Gmail's own (X-GM-RAW), archiving removes the Inbox
+label and labels are X-GM-LABELS. Other IMAP servers: each message is its own conversation, archive and trash
+are the account's Archive and Trash folders, and there are no labels.
+
+Python's standard library only. Settings (from compose.yml):
+  MAIL_LIVE_CONFIG   folder with 'accounts' ("<person>\\t<folder>\\t<address>\\t<server|gmail>\\t<password>", root
+                     and this service only) and 'keep-secret' (the keep login's password), both from install.sh
+  MAIL_LIVE_ARCHIVE  Dovecot's IMAP address inside Docker's network, host:port
+  MAIL_LIVE_PORT     where this listens (8080)
+  MAIL_LIVE_PLAIN    "1" lets accounts on ports other than 993 sign in without TLS (the local test setup only)
+  MAIL_LIVE_GMAIL    Gmail's IMAP address, host:port (imap.gmail.com:993; the tests point it at a fake)
+"""
+import base64
+import email
+import quopri
+import email.policy
+import hashlib
+import hmac
+import html
+import imaplib
+import json
+import os
+import re
+import sys
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+CONFIG = os.environ.get("MAIL_LIVE_CONFIG", "/config")
+ARCHIVE_HOST, _, ARCHIVE_PORT = os.environ.get("MAIL_LIVE_ARCHIVE", "dovecot:31143").partition(":")
+LISTEN_PORT = int(os.environ.get("MAIL_LIVE_PORT", "8080"))
+ALLOW_PLAIN = os.environ.get("MAIL_LIVE_PLAIN") == "1"
+GMAIL_HOST, _, GMAIL_PORT = os.environ.get("MAIL_LIVE_GMAIL", "imap.gmail.com:993").partition(":")
+PAGE_SIZE = 50
+MAX_PAGES = 10
+SNIPPET_BYTES = 6000
+MAX_THREAD_MESSAGES = 30
+MAX_BODY = 1 << 16
+IDLE_CLOSE = 600
+PERSON_CHECK_TTL = 300
+TIMEOUT = 30
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+ACTIONS = {"archive", "inbox", "trash", "spam", "read", "unread", "star", "unstar", "label", "unlabel"}
+
+
+def log(**fields):
+    print("mail-live " + " ".join(f"{k}={v}" for k, v in fields.items()), file=sys.stderr, flush=True)
+
+
+class Refused(Exception):
+    """The request can't be done as asked; the message is for the person (HTTP 4xx)."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class Unreachable(Exception):
+    """The provider couldn't be reached or refused the account's password (HTTP 502)."""
+
+
+# ------------------------------------------------------------------------------------------- IMAP pieces
+
+def imap_quote(value):
+    """A quoted IMAP string."""
+    value = " ".join(str(value).replace("\0", " ").splitlines())
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def mutf7_encode(name):
+    """A folder or label name in IMAP's modified UTF-7 (RFC 3501 5.1.3)."""
+    out, chunk = [], ""
+    for ch in name + "\0":
+        if ch != "\0" and not (" " <= ch <= "~"):
+            chunk += ch
+            continue
+        if chunk:
+            b64 = base64.b64encode(chunk.encode("utf-16-be")).decode().rstrip("=").replace("/", ",")
+            out.append(f"&{b64}-")
+            chunk = ""
+        if ch != "\0":
+            out.append("&-" if ch == "&" else ch)
+    return "".join(out)
+
+
+def mutf7_decode(name):
+    def one(m):
+        if m.group(1) == "":
+            return "&"
+        data = m.group(1).replace(",", "/")
+        data += "=" * (-len(data) % 4)
+        return base64.b64decode(data).decode("utf-16-be", errors="replace")
+    return re.sub(r"&([^-]*)-", one, name)
+
+
+LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?P<sep>"(?:[^"\\]|\\.)*"|NIL) (?P<name>.*)$')
+
+
+def parse_list(data):
+    """LIST answers as (flags, name) with the name still in modified UTF-7."""
+    found = []
+    for item in data:
+        if isinstance(item, tuple):          # a name sent as a literal
+            m = LIST_LINE.match(item[0].rstrip(b"{0123456789}").rstrip() + b" x")
+            flags, name = (m.group("flags") if m else b""), item[1]
+        elif item:
+            m = LIST_LINE.match(item)
+            if not m:
+                continue
+            flags, name = m.group("flags"), m.group("name")
+            if name.startswith(b'"'):
+                name = re.sub(rb"\\(.)", rb"\1", name[1:-1])
+        else:
+            continue
+        found.append((flags.decode("ascii", "replace").lower().split(), name.decode("utf-8", "replace")))
+    return found
+
+
+def tokenize(data):
+    """An IMAP response line (bytes with literals already inlined as bytes) as nested lists of atoms and strings."""
+    pos, stack, out = 0, [], []
+    current = out
+    n = len(data)
+    while pos < n:
+        c = data[pos:pos + 1]
+        if c in b" \r\n":
+            pos += 1
+        elif c == b"(":
+            stack.append(current)
+            current.append([])
+            current = current[-1]
+            pos += 1
+        elif c == b")":
+            current = stack.pop() if stack else out
+            pos += 1
+        elif c == b'"':
+            end, buf = pos + 1, bytearray()
+            while end < n and data[end:end + 1] != b'"':
+                if data[end:end + 1] == b"\\":
+                    end += 1
+                buf += data[end:end + 1]
+                end += 1
+            current.append(bytes(buf))
+            pos = end + 1
+        elif isinstance(data, LiteralLine) and pos in data.literals:
+            value, length = data.literals[pos]
+            current.append(value)
+            pos += length
+        else:
+            m = re.compile(rb"[^\s()\"]+(\[[^\]]*\](<[\d.]+>)?)?").match(data, pos)
+            token = m.group(0) if m else data[pos:pos + 1]
+            current.append(Atom(token))
+            pos += len(token)
+    return out
+
+
+class Atom(bytes):
+    """An unquoted IMAP atom, told apart from a quoted string."""
+
+
+class LiteralLine(bytes):
+    """A response with its literals replaced by placeholders, and where they were."""
+    literals = {}
+
+
+def join_literals(parts):
+    """imaplib's FETCH answer for one message (a tuple per literal, then the rest) as one LiteralLine."""
+    buf, literals = bytearray(), {}
+    for part in parts:
+        if isinstance(part, tuple):
+            head, value = part
+            head = re.sub(rb"\{\d+\}$", b"", head)
+            buf += head
+            placeholder = b"\x00" * 1
+            literals[len(buf)] = (value, len(placeholder))
+            buf += placeholder
+        elif part:
+            buf += part
+    line = LiteralLine(bytes(buf))
+    line.literals = literals
+    return line
+
+
+def fetch_items(data):
+    """imaplib's FETCH data as one dict per message: {"UID": b"12", "FLAGS": [...], "BODY[HEADER]": b"...", ...}."""
+    messages, pending = [], []
+    for part in data:
+        if part is None:
+            continue
+        pending.append(part)
+        # A message's answer ends with a closing parenthesis outside any literal.
+        if isinstance(part, bytes) and part.rstrip().endswith(b")"):
+            messages.append(pending)
+            pending = []
+    if pending:
+        messages.append(pending)
+    found = []
+    for parts in messages:
+        tokens = tokenize(join_literals(parts))
+        items = next((t for t in tokens if isinstance(t, list)), None)
+        if items is None:
+            continue
+        found.append({bytes(items[i]).decode("ascii", "replace").upper(): items[i + 1]
+                      for i in range(0, len(items) - 1, 2)})
+    return found
+
+
+def item(found, prefix):
+    """A FETCH item by its name's start (BODY[HEADER] answers as BODY[HEADER], BODY[TEXT]<0> and so on)."""
+    for key, value in found.items():
+        if key.startswith(prefix):
+            return value
+    return None
+
+
+def as_text(value):
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value or "")
+
+
+def as_list(value):
+    return [as_text(v) for v in value] if isinstance(value, list) else []
+
+
+def arrival(value):
+    """Seconds since 1970 from an INTERNALDATE ("08-Dec-2026 10:00:00 -0800")."""
+    try:
+        return datetime.strptime(as_text(value), "%d-%b-%Y %H:%M:%S %z").timestamp()
+    except ValueError:
+        return 0.0
+
+
+def imap_date(seconds):
+    day = datetime.fromtimestamp(seconds, timezone.utc)
+    return f"{day.day}-{MONTHS[day.month - 1]}-{day.year}"
+
+
+# ------------------------------------------------------------------------------------------- messages
+
+def html_text(markup):
+    markup = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", markup)
+    markup = re.sub(r"(?s)<[^>]+>", " ", markup)
+    return html.unescape(markup)
+
+
+def snippet(header, text):
+    """A short preview from a message's headers and the start of its body (which may be cut off)."""
+    try:
+        msg = email.message_from_bytes(header + b"\r\n" + text, policy=email.policy.default)
+    except Exception:
+        return ""
+    found = ""
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        kind = part.get_content_type()
+        if kind not in ("text/plain", "text/html") or part.get_content_disposition() == "attachment":
+            continue
+        payload = part.get_payload(decode=False)
+        if not isinstance(payload, str):
+            continue
+        encoding = str(part.get("Content-Transfer-Encoding", "")).lower()
+        try:
+            if encoding == "base64":
+                raw = re.sub(r"[^A-Za-z0-9+/]", "", payload)
+                body = base64.b64decode(raw[: len(raw) // 4 * 4] or b"")
+            elif encoding == "quoted-printable":
+                body = quopri.decodestring(payload.encode("ascii", "replace"))
+            else:
+                body = payload.encode("utf-8", "replace")
+            value = body.decode(part.get_content_charset() or "utf-8", "replace")
+        except Exception:
+            continue
+        found = html_text(value) if kind == "text/html" else value
+        if kind == "text/plain":
+            break
+    found = re.sub(r"(?m)^>.*$", " ", found)
+    return " ".join(found.split())[:200]
+
+
+def header_fields(header):
+    msg = email.message_from_bytes(header, policy=email.policy.default)
+
+    def addresses(name):
+        try:
+            return [{"name": a.display_name or "", "address": a.addr_spec}
+                    for a in (msg[name].addresses if msg[name] is not None else ()) if a.addr_spec]
+        except Exception:
+            return []
+
+    def plain(name):
+        try:
+            return " ".join(str(msg[name] or "").split())
+        except Exception:
+            return ""
+
+    return {
+        "from": (addresses("From") or [None])[0],
+        "to": addresses("To"),
+        "cc": addresses("Cc"),
+        "subject": plain("Subject") or "(no subject)",
+        "messageId": plain("Message-ID") or None,
+    }
+
+
+# ------------------------------------------------------------------------------------------- accounts
+
+class Account:
+    def __init__(self, person, folder, address, server, password):
+        self.person, self.folder, self.address = person, folder, address
+        self.server, self.password = server, password
+        self.gmail = server == "gmail"
+
+    def public(self):
+        return {"folder": self.folder, "address": self.address, "kind": "gmail" if self.gmail else "imap"}
+
+
+def read_accounts():
+    accounts = []
+    try:
+        with open(os.path.join(CONFIG, "accounts"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return accounts
+    for line in lines:
+        fields = line.split("\t")
+        if len(fields) == 5 and all(fields[:4]) and fields[4]:
+            accounts.append(Account(*fields))
+    return accounts
+
+
+def accounts_of(person):
+    return [a for a in read_accounts() if a.person == person]
+
+
+def account_of(person, folder):
+    for account in accounts_of(person):
+        if account.folder == folder:
+            return account
+    raise Refused(404, "There's no such account.")
+
+
+# ------------------------------------------------------------------------------------------- who is asking
+
+_checked = {}
+_checked_lock = threading.Lock()
+
+
+def check_person(person, password):
+    """True when the archive accepts this name and password (asked of Dovecot, remembered for a few minutes)."""
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", person or "") or not password:
+        return False
+    digest = hashlib.sha256(f"{person}\0{password}".encode()).digest()
+    now = time.monotonic()
+    with _checked_lock:
+        known = _checked.get(person)
+        if known and known[1] > now and hmac.compare_digest(known[0], digest):
+            return True
+    try:
+        conn = imaplib.IMAP4(ARCHIVE_HOST, int(ARCHIVE_PORT or 31143), timeout=TIMEOUT)
+    except OSError as e:
+        raise Unreachable(f"the archive: {e}") from e
+    try:
+        conn.login(person, password)
+    except imaplib.IMAP4.error:
+        return False
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+    with _checked_lock:
+        _checked[person] = (digest, now + PERSON_CHECK_TTL)
+    return True
+
+
+# ------------------------------------------------------------------------------------------- providers
+
+class Remote:
+    """One live IMAP connection to an account's provider, kept open between requests and used one at a time."""
+
+    def __init__(self, account):
+        self.account = account
+        self.lock = threading.Lock()
+        self.conn = None
+        self.selected = None
+        self.used = 0.0
+        self.special = {}
+
+    # Connection --------------------------------------------------------------------------------
+
+    def connect(self):
+        if self.account.gmail:
+            host, port = GMAIL_HOST, int(GMAIL_PORT or 993)
+        else:
+            host, _, port = self.account.server.partition(":")
+            port = int(port or 993)
+        try:
+            if port == 993:
+                conn = imaplib.IMAP4_SSL(host, port, timeout=TIMEOUT)
+            else:
+                conn = imaplib.IMAP4(host, port, timeout=TIMEOUT)
+                if "STARTTLS" in conn.capabilities:
+                    conn.starttls()
+                elif not ALLOW_PLAIN:
+                    raise Unreachable(f"{host}:{port} offers no TLS")
+            conn.login(self.account.address, self.account.password)
+            # What the server offers once signed in (MOVE, Gmail's extensions), which can differ from before.
+            typ, data = conn.capability()
+            if typ == "OK" and data and data[-1]:
+                conn.capabilities = tuple(as_text(data[-1]).upper().split())
+        except imaplib.IMAP4.error as e:
+            log(person=self.account.person, account=self.account.folder, error="sign-in refused")
+            raise Unreachable("the provider refused the account's password (a new app password may be needed)") from e
+        except OSError as e:
+            raise Unreachable(f"{host} can't be reached: {e}") from e
+        self.conn, self.selected = conn, None
+        self.special = self.find_special()
+
+    def close(self):
+        if self.conn is not None:
+            try:
+                self.conn.logout()
+            except Exception:
+                pass
+        self.conn, self.selected = None, None
+
+    def run(self, fn, write=False):
+        """Runs fn with the connection open. A dropped connection is reopened once, for reading only: a change
+        is never sent twice."""
+        with self.lock:
+            for attempt in (1, 2):
+                if self.conn is None:
+                    self.connect()
+                try:
+                    result = fn()
+                    self.used = time.monotonic()
+                    return result
+                except (imaplib.IMAP4.abort, OSError) as e:
+                    self.close()
+                    if write or attempt == 2:
+                        raise Unreachable(f"the connection to the provider dropped: {e}") from e
+
+    def check(self, typ, data, what):
+        if typ != "OK":
+            detail = as_text(data[0] if data else "")
+            raise Refused(409, f"The provider couldn't {what}: {detail}")
+        return data
+
+    def select(self, folder, readonly=True):
+        if self.selected == (folder, readonly):
+            return
+        if self.selected and not self.selected[1]:
+            self.conn.close()                  # leave a writable folder before opening another
+        typ, data = self.conn.select(imap_quote(folder), readonly=readonly)
+        if typ != "OK":
+            self.selected = None
+            raise Refused(409, f"The provider has no folder {mutf7_decode(folder)}.")
+        self.selected = (folder, readonly)
+
+    def find_special(self):
+        """The provider's All Mail, Trash, Spam and Archive folders, by their special-use flags (or usual names)."""
+        typ, data = self.conn.list()
+        found = {}
+        names = []
+        for flags, name in parse_list(data if typ == "OK" else []):
+            names.append(name)
+            for use in ("\\all", "\\trash", "\\junk", "\\archive"):
+                if use in flags:
+                    found.setdefault(use, name)
+        for use, usual in (("\\trash", ("Trash", "Deleted Items", "Deleted Messages")), ("\\junk", ("Junk", "Spam")),
+                           ("\\archive", ("Archive", "Archives"))):
+            if use not in found:
+                match = next((n for n in names if n in usual or n.split("/")[-1].split(".")[-1] in usual), None)
+                if match:
+                    found[use] = match
+        found["names"] = names
+        return found
+
+    def uid(self, *args):
+        typ, data = self.conn.uid(*args)
+        return self.check(typ, data, args[0].lower())
+
+    def search(self, *criteria):
+        data = self.uid("SEARCH", *criteria)
+        return [int(n) for n in (data[0] or b"").split()]
+
+    # Lists ---------------------------------------------------------------------------------------
+
+    def inbox(self, query, limit):
+        """The newest `limit` inbox messages (newest first), the inbox's size and how many are unread."""
+        def work():
+            self.select("INBOX")
+            if query and self.account.gmail:
+                uids = self.search("X-GM-RAW", imap_quote(query))
+            elif query:
+                uids = self.search("CHARSET", "UTF-8", "TEXT", imap_quote(query))
+            else:
+                uids = self.search("ALL")
+            unread = len(self.search("UNSEEN"))
+            uids.sort(reverse=True)
+            total = len(uids)
+            return self.summaries(uids[:limit]), total, unread
+        return self.run(work)
+
+    def summaries(self, uids):
+        if not uids:
+            return []
+        wanted = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.%d>%s)" % (
+            SNIPPET_BYTES, " X-GM-THRID X-GM-MSGID X-GM-LABELS" if self.account.gmail else "")
+        data = self.uid("FETCH", ",".join(map(str, uids)), wanted)
+        found = []
+        for f in fetch_items(data):
+            uid = int(as_text(f.get("UID") or 0))
+            header = item(f, "BODY[HEADER]") or b""
+            text = item(f, "BODY[TEXT]") or b""
+            fields = header_fields(header if isinstance(header, bytes) else b"")
+            flags = as_list(f.get("FLAGS"))
+            found.append({
+                **fields,
+                "id": as_text(f.get("X-GM-MSGID")) if self.account.gmail else str(uid),
+                "thread": as_text(f.get("X-GM-THRID")) if self.account.gmail else str(uid),
+                "arrived": arrival(f.get("INTERNALDATE")),
+                "seen": "\\Seen" in flags,
+                "flagged": "\\Flagged" in flags,
+                "labels": [mutf7_decode(l) for l in as_list(f.get("X-GM-LABELS"))],
+                "preview": snippet(header if isinstance(header, bytes) else b"",
+                                   text if isinstance(text, bytes) else b""),
+            })
+        found.sort(key=lambda m: m["arrived"], reverse=True)
+        return found
+
+    # Reading -------------------------------------------------------------------------------------
+
+    def all_mail(self):
+        name = self.special.get("\\all")
+        if not name:
+            raise Refused(409, "This Gmail account doesn't show All Mail over IMAP (Gmail settings, Labels).")
+        return name
+
+    def thread_uids(self, thread):
+        """A conversation's messages, oldest first: Gmail's whole thread, or one message elsewhere."""
+        if not re.fullmatch(r"\d{1,20}", thread or ""):
+            raise Refused(404, "There's no such conversation.")
+        if self.account.gmail:
+            self.select(self.all_mail())
+            return sorted(self.search("X-GM-THRID", thread))
+        self.select("INBOX")
+        return [int(thread)] if self.search("UID", thread) else []
+
+    def message_uid(self, message_id):
+        if not re.fullmatch(r"\d{1,20}", message_id or ""):
+            raise Refused(404, "There's no such message.")
+        if self.account.gmail:
+            self.select(self.all_mail())
+            found = self.search("X-GM-MSGID", message_id)
+        else:
+            self.select("INBOX")
+            found = self.search("UID", message_id)
+        if not found:
+            raise Refused(404, "That message isn't there any more.")
+        return found[0]
+
+    def raw_messages(self, uids):
+        wanted = "(UID FLAGS INTERNALDATE BODY.PEEK[]%s)" % (" X-GM-MSGID X-GM-LABELS" if self.account.gmail else "")
+        data = self.uid("FETCH", ",".join(map(str, uids)), wanted)
+        found = []
+        for f in fetch_items(data):
+            uid = int(as_text(f.get("UID") or 0))
+            raw = item(f, "BODY[]") or b""
+            flags = as_list(f.get("FLAGS"))
+            found.append({
+                "id": as_text(f.get("X-GM-MSGID")) if self.account.gmail else str(uid),
+                "arrived": arrival(f.get("INTERNALDATE")),
+                "seen": "\\Seen" in flags,
+                "flagged": "\\Flagged" in flags,
+                "labels": [mutf7_decode(l) for l in as_list(f.get("X-GM-LABELS"))],
+                "raw": base64.b64encode(raw if isinstance(raw, bytes) else b"").decode(),
+            })
+        found.sort(key=lambda m: m["arrived"])
+        return found
+
+    def thread(self, thread):
+        def work():
+            uids = self.thread_uids(thread)
+            if not uids:
+                raise Refused(404, "That conversation isn't there any more.")
+            return self.raw_messages(uids[-MAX_THREAD_MESSAGES:]), len(uids)
+        return self.run(work)
+
+    def message(self, message_id):
+        def work():
+            found = self.raw_messages([self.message_uid(message_id)])
+            if not found:
+                raise Refused(404, "That message isn't there any more.")
+            return found[0]
+        return self.run(work)
+
+    def labels(self):
+        """Gmail's own labels (not its system folders), as people named them."""
+        if not self.account.gmail:
+            return []
+
+        def work():
+            typ, data = self.conn.list()
+            return sorted(mutf7_decode(name) for flags, name in parse_list(data if typ == "OK" else [])
+                          if not name.startswith("[Gmail]") and name != "INBOX" and "\\noselect" not in flags)
+        return self.run(work)
+
+    # Changes -------------------------------------------------------------------------------------
+
+    def act(self, ids, action, label, keep):
+        """Does action to the conversations (Gmail) or messages (elsewhere) with these ids. keep(account, raws)
+        is called with the messages before they leave for trash or spam, to make sure the archive holds them."""
+        def work():
+            if self.account.gmail:
+                self.select(self.all_mail(), readonly=False)
+                uids = sorted({u for t in ids for u in self.search("X-GM-THRID", t)}) if ids else []
+            else:
+                self.select("INBOX", readonly=False)
+                wanted = [int(i) for i in ids]
+                uids = [u for u in wanted if self.search("UID", str(u))]
+            if not uids:
+                raise Refused(404, "Those messages aren't there any more.")
+            numbers = ",".join(map(str, uids))
+            if action in ("trash", "spam"):
+                keep(self.account, self.raw_messages(uids))
+                target = self.special.get("\\trash" if action == "trash" else "\\junk")
+                if not target:
+                    raise Refused(409, "This account has no " + ("Trash" if action == "trash" else "Spam") + " folder.")
+                self.move(numbers, target)
+            elif action == "archive":
+                if self.account.gmail:
+                    self.uid("STORE", numbers, "-X-GM-LABELS", "(\\Inbox)")
+                else:
+                    target = self.special.get("\\archive")
+                    if not target:
+                        raise Refused(409, "This account has no Archive folder to move mail to.")
+                    self.move(numbers, target)
+            elif action == "inbox":
+                if not self.account.gmail:
+                    raise Refused(409, "Only Gmail can put mail back in the inbox from here.")
+                self.uid("STORE", numbers, "+X-GM-LABELS", "(\\Inbox)")
+            elif action in ("read", "unread"):
+                self.uid("STORE", numbers, "+FLAGS" if action == "read" else "-FLAGS", "(\\Seen)")
+            elif action == "star":
+                # As in Gmail: the newest message of each conversation gets the star.
+                self.uid("STORE", str(uids[-1]), "+FLAGS", "(\\Flagged)")
+            elif action == "unstar":
+                self.uid("STORE", numbers, "-FLAGS", "(\\Flagged)")
+            elif action in ("label", "unlabel"):
+                if not self.account.gmail:
+                    raise Refused(409, "Labels are Gmail's; this account has folders instead.")
+                if not label or len(label) > 200 or label.startswith("[Gmail]") or "\\" in label:
+                    raise Refused(400, "That isn't a label name.")
+                self.uid("STORE", numbers, "+X-GM-LABELS" if action == "label" else "-X-GM-LABELS",
+                         "(" + imap_quote(mutf7_encode(label)) + ")")
+            return len(uids)
+        return self.run(work, write=True)
+
+    def move(self, numbers, target):
+        if "MOVE" in self.conn.capabilities:
+            self.uid("MOVE", numbers, imap_quote(target))
+            return
+        self.uid("COPY", numbers, imap_quote(target))
+        self.uid("STORE", numbers, "+FLAGS.SILENT", "(\\Deleted)")
+        self.uid("EXPUNGE", numbers)
+
+
+_remotes = {}
+_remotes_lock = threading.Lock()
+
+
+def remote(account):
+    key = (account.person, account.folder)
+    with _remotes_lock:
+        found = _remotes.get(key)
+        # A changed password in mail-accounts starts over with a fresh connection.
+        if found is None or found.account.password != account.password or found.account.server != account.server:
+            if found is not None:
+                found.close()
+            found = _remotes[key] = Remote(account)
+        return found
+
+
+def close_idle():
+    while True:
+        time.sleep(60)
+        now = time.monotonic()
+        with _remotes_lock:
+            idle = [r for r in _remotes.values() if r.conn is not None and now - r.used > IDLE_CLOSE]
+        for r in idle:
+            if r.lock.acquire(blocking=False):
+                try:
+                    r.close()
+                finally:
+                    r.lock.release()
+
+
+# ------------------------------------------------------------------------------------------- the archive's copy
+
+def keep_secret():
+    with open(os.path.join(CONFIG, "keep-secret"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def archive_folder(account):
+    """Where the sync keeps this account's inbox mail: Gmail's All Mail copy, or <folder>/INBOX for others."""
+    return account.folder if account.gmail else f"{account.folder}/INBOX"
+
+
+def keep_in_archive(account, messages):
+    """Makes sure the archive holds each message before it leaves the inbox for trash or spam: a message the sync
+    hasn't copied yet is added now, through the keep login, with its arrival time and read state. The sync then
+    sees its Message-ID and leaves it."""
+    if not messages:
+        return
+    try:
+        conn = imaplib.IMAP4(ARCHIVE_HOST, int(ARCHIVE_PORT or 31143), timeout=TIMEOUT)
+        conn.login(f"{account.person}*keep", keep_secret())
+    except (OSError, imaplib.IMAP4.error) as e:
+        raise Unreachable(f"the archive, to keep a copy first (nothing was deleted): {e}") from e
+    try:
+        folder = imap_quote(mutf7_encode(archive_folder(account)))
+        typ, _ = conn.select(folder)
+        if typ != "OK":
+            raise Refused(409, "The archive has no folder for this account yet, so nothing was deleted.")
+        added = 0
+        for message in messages:
+            raw = base64.b64decode(message["raw"])
+            header = email.message_from_bytes(raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n", policy=email.policy.compat32)
+            message_id = " ".join(str(header.get("Message-ID", "")).split())
+            if message_id:
+                since = imap_date(message["arrived"] - 2 * 86400)
+                typ, data = conn.uid("SEARCH", "SINCE", since, "HEADER", "Message-ID", imap_quote(message_id))
+                if typ == "OK" and data and data[0] and data[0].split():
+                    continue
+            when = datetime.fromtimestamp(message["arrived"] or time.time(), timezone.utc)
+            flags = "(\\Seen)" if message["seen"] else "()"
+            typ, data = conn.append(folder, flags, imaplib.Time2Internaldate(when), raw)
+            if typ != "OK":
+                raise Refused(409, "The archive couldn't keep a copy, so nothing was deleted.")
+            added += 1
+        if added:
+            log(person=account.person, account=account.folder, kept=added)
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+
+# ------------------------------------------------------------------------------------------- answers
+
+def merged_inbox(person, folder, query, page):
+    """Conversations in one inbox or all of them ("*"), newest first, a page at a time."""
+    page = max(1, min(int(page or 1), MAX_PAGES))
+    chosen = accounts_of(person) if folder == "*" else [account_of(person, folder)]
+    limit = page * PAGE_SIZE + PAGE_SIZE // 2
+    threads, total, unread, problems = {}, 0, 0, []
+    for account in chosen:
+        try:
+            messages, count, unseen = remote(account).inbox(query, limit)
+        except Unreachable as e:
+            problems.append({"account": account.folder, "address": account.address, "problem": str(e)})
+            continue
+        total += count
+        unread += unseen
+        for m in messages:
+            key = (account.folder, m["thread"])
+            entry = threads.setdefault(key, {"account": account.folder, "address": account.address,
+                                             "thread": m["thread"], "messages": []})
+            entry["messages"].append(m)
+    found = []
+    for entry in threads.values():
+        messages = sorted(entry["messages"], key=lambda m: m["arrived"], reverse=True)
+        latest = messages[0]
+        people = []
+        for m in messages:
+            name = (m["from"] or {}).get("name") or (m["from"] or {}).get("address") or ""
+            if name and name not in people:
+                people.append(name)
+        found.append({
+            "account": entry["account"], "address": entry["address"], "thread": entry["thread"],
+            "latest": {k: latest[k] for k in ("id", "from", "subject", "arrived", "preview", "labels")},
+            "people": people[:3], "count": len(messages),
+            "unread": any(not m["seen"] for m in messages), "starred": any(m["flagged"] for m in messages),
+        })
+    found.sort(key=lambda t: t["latest"]["arrived"], reverse=True)
+    start = (page - 1) * PAGE_SIZE
+    return {"threads": found[start:start + PAGE_SIZE], "total": total, "unread": unread, "page": page,
+            "more": len(found) > start + PAGE_SIZE and page < MAX_PAGES, "problems": problems}
+
+
+def answer(person, method, path, query, body):
+    if method == "GET" and path == "/accounts":
+        return {"accounts": [a.public() for a in accounts_of(person)]}
+    if method == "GET" and path == "/inbox":
+        return merged_inbox(person, query.get("account", "*"), query.get("q", "").strip()[:500], query.get("page", "1"))
+    if method == "GET" and path == "/thread":
+        account = account_of(person, query.get("account", ""))
+        messages, total = remote(account).thread(query.get("id", ""))
+        return {"account": account.folder, "address": account.address, "kind": account.public()["kind"],
+                "messages": messages, "total": total}
+    if method == "GET" and path == "/message":
+        account = account_of(person, query.get("account", ""))
+        return {"account": account.folder, "message": remote(account).message(query.get("id", ""))}
+    if method == "GET" and path == "/labels":
+        return {"labels": remote(account_of(person, query.get("account", ""))).labels()}
+    if method == "POST" and path == "/act":
+        account = account_of(person, str(body.get("account", "")))
+        action = str(body.get("action", ""))
+        ids = [str(i) for i in body.get("ids", []) if re.fullmatch(r"\d{1,20}", str(i))][:200]
+        if action not in ACTIONS or not ids:
+            raise Refused(400, "Say what to do, and to which messages.")
+        changed = remote(account).act(ids, action, str(body.get("label", "")), keep_in_archive)
+        log(person=person, account=account.folder, action=action, messages=changed)
+        return {"changed": changed}
+    raise Refused(404, "not found")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "obento-mail-live"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        if status == 401:
+            self.send_header("WWW-Authenticate", 'Basic realm="obento-mail-live"')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def caller(self):
+        auth = self.headers.get("Authorization", "")
+        if auth[:6].lower() != "basic ":
+            return None
+        try:
+            person, _, password = base64.b64decode(auth[6:].strip()).decode("utf-8").partition(":")
+        except ValueError:
+            return None
+        return person if check_person(person, password) else None
+
+    def handle_any(self, method):
+        url = urlsplit(self.path)
+        if url.path == "/health":
+            return self.reply(200, {"ok": True})
+        body = {}
+        if method == "POST":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BODY:
+                return self.reply(400, {"error": "bad request size"})
+            try:
+                body = json.loads(self.rfile.read(length))
+            except ValueError:
+                return self.reply(400, {"error": "not JSON"})
+            if not isinstance(body, dict):
+                return self.reply(400, {"error": "not an object"})
+        try:
+            person = self.caller()
+            if person is None:
+                return self.reply(401, {"error": "Sign in with the archive's name and password."})
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            return self.reply(200, answer(person, method, url.path, query, body))
+        except Refused as e:
+            return self.reply(e.status, {"error": str(e)})
+        except Unreachable as e:
+            return self.reply(502, {"error": str(e)})
+        except Exception as e:                 # a bug here shouldn't take the mail app down with it
+            log(error=e.__class__.__name__, detail=str(e)[:200])
+            return self.reply(500, {"error": "Something went wrong reaching your mail."})
+
+    def do_GET(self):
+        self.handle_any("GET")
+
+    def do_POST(self):
+        self.handle_any("POST")
+
+
+def main():
+    threading.Thread(target=close_idle, daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Handler)
+    server.daemon_threads = True
+    log(listening=LISTEN_PORT, archive=f"{ARCHIVE_HOST}:{ARCHIVE_PORT}", accounts=len(read_accounts()))
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

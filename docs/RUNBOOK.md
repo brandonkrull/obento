@@ -1075,6 +1075,20 @@ opened. Old webmail links (in Chat's earlier answers) open the same message in t
 settings in `/srv/roundcube` and `/srv/mail/webmail` (under `SSD_DATA`) aren't used any more and can be removed once the
 mail app has been working for a while: `sudo rm -r /srv/roundcube /srv/mail/webmail`.
 
+**Inboxes in the mail app**: the mail app opens on each person's real inboxes (all accounts together, or one at
+a time), in conversations, and what they do there happens in Gmail (or the account's own server) itself:
+archive, delete, mark read or unread, star, labels and spam, with Gmail's own search. **mail-live** (Python,
+the `mail-live` app, no published port) does this: it's the one part of the mail app that holds the accounts'
+passwords (`/srv/mail/live/accounts`, written by `install.sh` from `mail-accounts`, readable only by it), and it
+checks each person's archive password with Dovecot before acting on their accounts. **Deleting never loses mail**:
+before anything goes to the provider's trash or spam, mail-live makes sure the archive holds it, adding it
+through its own **keep login** (`<person>*keep`, made by `install.sh`, which may only look, read and add) when
+the 5-minute sync hasn't yet; if the archive can't be reached, nothing is deleted. Accounts on other servers have
+no conversations or labels; archiving moves mail to their Archive folder (or says there isn't one). Gmail's
+Trash and Spam must show in IMAP (Gmail settings, **Labels**, on by default); if one doesn't, deleting there is
+refused rather than guessed at. When an account's app password stops working, its inbox says it can't be
+reached and the rest carry on (see "When an alert says an account isn't syncing" below).
+
 **Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999
 messages (a Takeout import, a first sync), so after every sync the account is queued for its indexer, which
 fills in what's missing in the background; `sudo obento setup mail` queues every account. Until it catches

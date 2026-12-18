@@ -46,6 +46,26 @@ printf 'MAIL_WEB_URL=https://%s.%s\n' "$(host_name mail)" "$APPS_DOMAIN" > "$sea
 install_conf 644 root "$search_env" /opt/obento/generated/mail-search.env
 rm -f "$search_env"
 
+# Live mail for the mail app (mail-live in compose.yml): its program, restarted when it changes, and its settings,
+# readable by its user (10004) only: each account with its password (below) and the keep login's password,
+# made here once (dovecot.conf: <person>*keep may look, read and add, to keep a copy before a delete).
+install -d -m 755 "$SSD_DATA/mail/live-app"
+if ! cmp -s "$MODULE_DIR/mail-live.py" "$SSD_DATA/mail/live-app/mail-live.py"; then
+  install -m 644 "$MODULE_DIR/mail-live.py" "$SSD_DATA/mail/live-app/mail-live.py"
+  if docker ps --format '{{.Names}}' | grep -qx mail-live; then
+    docker restart mail-live >/dev/null
+    log "Restarted mail-live (program changed)"
+  fi
+fi
+install -d -m 750 -o root -g 10004 "$SSD_DATA/mail/live"
+if [[ ! -s "$SSD_DATA/mail/live/keep-secret" ]] || ! grep -q '^keep:' "$SSD_DATA/mail/auth/masters"; then
+  ( source "$MODULE_DIR/accounts.sh"
+    install -m 640 -o root -g 10004 /dev/null "$SSD_DATA/mail/live/keep-secret"
+    openssl rand -base64 32 | tr -d '\n' > "$SSD_DATA/mail/live/keep-secret"
+    set_hash "$SSD_DATA/mail/auth/masters" keep "$(hash_line keep "$(cat "$SSD_DATA/mail/live/keep-secret")")" )
+  log "Made the mail app's keep login (copies mail into the archive before a delete)"
+fi
+
 # Which Gmail accounts go where, with their app passwords: ~/obento/mail-accounts (not in git), root only here.
 if [[ -f "$REPO_DIR/mail-accounts" ]]; then
   install -m 600 "$REPO_DIR/mail-accounts" /etc/obento/mail-accounts
@@ -60,7 +80,7 @@ fi
 put() { cmp -s "$4" "$5" && return 1; install -m "$1" -o "$2" -g "$3" "$4" "$5"; }
 install -d -m 755 "$SSD_DATA/mail/send-app"
 install -d -m 700 "$SSD_DATA/mail/send"
-send_changed=""
+send_changed="" live_changed=""
 put 644 root root "$MODULE_DIR/mail-send.cf" "$SSD_DATA/mail/send-app/mail-send.cf" && send_changed=1
 put 755 root root "$MODULE_DIR/mail-send.sh" "$SSD_DATA/mail/send-app/mail-send.sh" && send_changed=1
 # The mail app's settings, readable by its user (10003) only: the account list (below) and the key that seals
@@ -85,18 +105,25 @@ if [[ -f /etc/obento/mail-accounts ]] \
   done
   put 640 root 10002 "$maps/accounts" "$SSD_DATA/mail/search/accounts" || true
   put 640 root 10003 "$maps/accounts" "$SSD_DATA/mail/web/accounts" || true
+  ( source "$MODULE_DIR/accounts.sh"; MAIL_ACCOUNTS=/etc/obento/mail-accounts read_accounts && write_live_accounts "$maps/live" )
+  put 640 root 10004 "$maps/live" "$SSD_DATA/mail/live/accounts" && live_changed=1
 else
   [[ ! -f /etc/obento/mail-accounts ]] || warn "Sending keeps its previous settings until mail-accounts is fixed (above)."
   for map in transport sasl_passwd sender_login; do
     [[ -f "$SSD_DATA/mail/send/$map" ]] || install -m 600 /dev/null "$SSD_DATA/mail/send/$map"
   done
   [[ -f "$SSD_DATA/mail/web/accounts" ]] || install -m 640 -o root -g 10003 /dev/null "$SSD_DATA/mail/web/accounts"
+  [[ -f "$SSD_DATA/mail/live/accounts" ]] || install -m 640 -o root -g 10004 /dev/null "$SSD_DATA/mail/live/accounts"
   [[ -f "$SSD_DATA/mail/search/accounts" ]] || install -m 640 -o root -g 10002 /dev/null "$SSD_DATA/mail/search/accounts"
 fi
 rm -rf "$maps"
 if [[ -n "$send_changed" ]] && docker ps --format '{{.Names}}' | grep -qx mail-send; then
   docker restart mail-send >/dev/null
   log "Restarted mail-send (settings changed)"
+fi
+# mail-live reads its account list at each request; a restart drops connections made with old passwords.
+if [[ -n "$live_changed" ]] && docker ps --format '{{.Names}}' | grep -qx mail-live; then
+  docker restart mail-live >/dev/null
 fi
 # Roundcube's settings and database, from before the mail app replaced it (2026-12): nothing reads them now.
 # Left in place; RUNBOOK "Mail archive" says when they can go.
