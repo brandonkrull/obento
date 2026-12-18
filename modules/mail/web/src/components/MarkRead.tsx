@@ -3,11 +3,12 @@
 // Marks the conversation read once it's on screen (and only then: an inbox fetches conversations ahead).
 
 import { useEffect } from "react";
-import { markRead } from "@/app/live/actions";
+import { selectionKey } from "@/mail/selection";
+import { changeOf, sendChange } from "./change";
 
 export function MarkRead({ account, thread }: { readonly account: string; readonly thread: string }) {
   useEffect(() => {
-    void markRead(account, thread).catch(() => undefined);
+    void sendChange(changeOf("read", selectionKey(account, thread)));
   }, [account, thread]);
   return null;
 }

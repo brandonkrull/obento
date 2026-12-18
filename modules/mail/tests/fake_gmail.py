@@ -90,6 +90,7 @@ class FakeGmail:
         self.sessions = []
         self.version = 0                       # moves with each new message, for sessions waiting in IDLE
         self.muted = set()                     # sessions that hear commands but never answer (a dropped line)
+        self.delay = 0.0                       # seconds before each answer, for trying the app at Gmail's pace
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -151,6 +152,8 @@ class Session:
             if id(self) in self.fake.muted:
                 continue
             self.fake.commands.append(text)
+            if self.fake.delay:
+                time.sleep(self.fake.delay)
             tag, _, rest = text.partition(" ")
             command, _, args = rest.partition(" ")
             try:
@@ -398,8 +401,10 @@ def main():
     parser.add_argument("--port", type=int, default=31993)
     parser.add_argument("--address", default="alex@example.com")
     parser.add_argument("--password", default="app-password")
+    parser.add_argument("--delay", type=float, default=0.0, help="seconds before each answer, as over the internet")
     args = parser.parse_args()
     fake = FakeGmail(args.address, args.password, args.port)
+    fake.delay = args.delay
     now = datetime.now(timezone.utc)
     lunch = 7_000_000_000_000_001
     fake.add(sample_message("Grandma <grandma@example.org>", args.address, "Sunday lunch",

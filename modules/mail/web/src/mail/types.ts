@@ -129,3 +129,10 @@ export interface LiveRawMessage {
 }
 
 export type LiveAction = "archive" | "inbox" | "trash" | "spam" | "read" | "unread" | "star" | "unstar" | "label" | "unlabel";
+
+/** What a change in the live mailboxes came to, for the page's note. */
+export interface Changed {
+  /** "archived:2" and the like; null when there's nothing to say. */
+  readonly done: string | null;
+  readonly problem: string | null;
+}
