@@ -1,8 +1,10 @@
+import { AwaitSent } from "@/components/AwaitSent";
 import { Conversation, type ConversationMessage } from "@/components/Conversation";
 import { LiveNotice } from "@/components/LiveNotice";
 import { MarkRead } from "@/components/MarkRead";
 import { Shell } from "@/components/Shell";
 import { Unavailable } from "@/components/Unavailable";
+import { sameMessageId } from "@/mail/compose";
 import { safeHtml } from "@/mail/html";
 import { inInbox } from "@/mail/labels";
 import { parse } from "@/server/archive";
@@ -54,9 +56,13 @@ export default async function ConversationPage({ params, searchParams }: Props) 
   const { person, accounts, folders, answer, messages, labels, failed } = loaded.value;
   // Where "back" goes: the inbox it was opened from (one account's, or all of them).
   const inboxHref = from === "all" || from === undefined ? "/inbox" : `/inbox/${encodeURIComponent(account)}`;
+  // A reply just sent (sent is its Message-ID) shows up once the provider has it; until then the page looks again.
+  const waiting = answer !== null && sent !== undefined && sent !== "1" && !messages.some((m) => sameMessageId(m.view.messageId, sent));
   return (
     <Shell person={person} folders={folders} accounts={accounts} current={inboxHref}>
-      {sent !== undefined ? (
+      {waiting ? (
+        <AwaitSent />
+      ) : sent !== undefined ? (
         <p role="status" className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm">Sent from your own account.</p>
       ) : null}
       <LiveNotice done={done} problem={problem} />

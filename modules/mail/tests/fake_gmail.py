@@ -348,6 +348,20 @@ def sample_message(sender, to, subject, body, day, message_id, in_reply_to=None)
     return ("\r\n".join(headers) + "\r\n\r\n" + body + "\r\n").encode()
 
 
+def message_with_attachments(sender, to, subject, body, day, message_id):
+    """As Gmail's web page sends one: text and HTML alternatives, then a PDF and a photo."""
+    from email.message import EmailMessage
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"], msg["Message-ID"] = sender, to, subject, f"<{message_id}>"
+    msg["Date"] = format_datetime(day)
+    msg.set_content(body)
+    msg.add_alternative(f"<div dir=\"ltr\">{body}</div>", subtype="html")
+    msg.add_attachment(b"%PDF-1.4\n%fake\n", maintype="application", subtype="pdf", filename="tickets.pdf")
+    msg.add_attachment(bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffd9"), maintype="image",
+                       subtype="jpeg", filename="IMG_1234.jpg")
+    return msg.as_bytes(policy=policy.SMTP)
+
+
 def main():
     from datetime import datetime, timedelta, timezone
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -372,6 +386,9 @@ def main():
                             "live-bank-1@bank.example"), labels=("\\Inbox", "Receipts"), flags=("\\Seen",))
     fake.add(sample_message("Coach <coach@club.example>", args.address, "Practice moved to 5pm",
                             "See you on the field at 5.", now - timedelta(minutes=40), "live-coach-1@club.example"))
+    fake.add(message_with_attachments("Sam <sam@example.net>", args.address, "Tickets for Saturday",
+                                      "Here are the tickets, and a picture of the seats.", now - timedelta(hours=1),
+                                      "live-tickets-1@example.net"), labels=("\\Inbox",))
     fake.add(sample_message("Old News <news@old.example>", args.address, "Last month's newsletter",
                             "Already archived.", now - timedelta(days=30), "live-old-1@old.example"), labels=())
     fake.start()

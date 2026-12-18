@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseFrom, formatAddress, parseAddressList, startReply } from "./compose";
+import { chooseFrom, formatAddress, parseAddressList, sameMessageId, startReply } from "./compose";
 import type { Account, MessageView } from "./types";
 
 const accounts: Account[] = [
@@ -77,5 +77,13 @@ describe("addresses", () => {
     expect(parseAddressList('"Doe, Jane" <j@x.com>; sam@example.com,')).toEqual(['"Doe, Jane" <j@x.com>', "sam@example.com"]);
     expect(parseAddressList("")).toEqual([]);
     expect(parseAddressList("grandma")).toBeNull();
+  });
+});
+
+describe("sameMessageId", () => {
+  it("matches a Message-ID with or without its angle brackets", () => {
+    expect(sameMessageId("<a1@x>", "a1@x")).toBe(true);
+    expect(sameMessageId("<a1@x>", "<a2@x>")).toBe(false);
+    expect(sameMessageId(null, "")).toBe(false);
   });
 });
