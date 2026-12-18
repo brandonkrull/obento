@@ -5,7 +5,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isTyping, neighbour, nextRow, ON_CHOSEN, shortcutFor, SHORTCUTS } from "@/mail/shortcuts";
-import { rememberedList } from "./RememberList";
+import { listOf, rememberedList } from "./RememberList";
 
 function press(key: string): boolean {
   const target = document.querySelector<HTMLElement>(`[data-shortcut="${CSS.escape(key)}"]`);
@@ -77,6 +77,13 @@ export function Shortcuts() {
       if (previous === "g") timer = setTimeout(() => (previous = null), 1500);
       if (shortcut === null || shortcut === "g") return;
 
+      if (shortcut === "u" || shortcut === "g u") {
+        // Back to the list the message was opened from, as it was (its page, its search); else the page's own.
+        const list = listOf(window.location.pathname);
+        if (list !== null || press("u")) event.preventDefault();
+        if (list !== null) router.push(list);
+        return;
+      }
       if (shortcut === "/") {
         const search = document.querySelector<HTMLInputElement>("#q");
         if (search === null) return;
