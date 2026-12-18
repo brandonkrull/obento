@@ -10,6 +10,7 @@ import os
 import socket
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -82,11 +83,43 @@ class Pieces(unittest.TestCase):
         self.assertEqual(found[1]["UID"], b"6")
 
 
+def forget_summaries():
+    """The fake reuses UIDs when it's refilled, which Gmail never does within a UIDVALIDITY."""
+    for r in list(live._remotes.values()):
+        r.summaries_seen.clear()
+        r.labels_seen = (0.0, None)
+
+
 class Gmail(unittest.TestCase):
     def setUp(self):
         fill()
+        forget_summaries()
         write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"),
                        ("sam", "Gmail", "sam@example.com", "gmail", "other"))
+
+    def test_an_inbox_fetches_each_message_once(self):
+        live.merged_inbox("alex", "Gmail", "", 1)
+        fake.commands.clear()
+        live.remote(live.account_of("alex", "Gmail")).act([str(LUNCH)], "read", "", None)
+        inbox = live.merged_inbox("alex", "Gmail", "", 1)
+        self.assertFalse(any("BODY.PEEK" in c for c in fake.commands))
+        self.assertEqual(inbox["unread"], 1)          # what changed (read) is still asked every time
+        self.assertEqual(inbox["threads"][1]["latest"]["preview"], "Lemon cake?")
+
+    def test_a_dropped_idle_connection_is_replaced_quickly(self):
+        r = live.remote(live.account_of("alex", "Gmail"), "inbox")
+        live.merged_inbox("alex", "Gmail", "", 1)
+        fake.drop_lines()
+        r.used -= live.IDLE_CHECK + 1
+        check_timeout, live.CHECK_TIMEOUT = live.CHECK_TIMEOUT, 1
+        try:
+            started = time.monotonic()
+            inbox = live.merged_inbox("alex", "Gmail", "", 1)
+        finally:
+            live.CHECK_TIMEOUT = check_timeout
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(inbox["problems"], [])
+        self.assertEqual(len(inbox["threads"]), 2)
 
     def test_inbox_groups_conversations_newest_first(self):
         inbox = live.merged_inbox("alex", "*", "", 1)
@@ -168,6 +201,7 @@ class OtherServer(unittest.TestCase):
 
     def setUp(self):
         fill()
+        forget_summaries()
         write_accounts(("alex", "Work", "alex@example.com", f"127.0.0.1:{fake.port}", "app-password"))
 
     def test_each_message_is_its_own_conversation(self):
@@ -199,6 +233,7 @@ class WithArchive(unittest.TestCase):
 
     def setUp(self):
         fill()
+        forget_summaries()
         write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"))
 
     def test_people_are_checked_with_the_archive(self):

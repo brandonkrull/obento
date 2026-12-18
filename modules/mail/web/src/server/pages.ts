@@ -1,18 +1,20 @@
-// What every signed-in page needs: who's signed in, their accounts and folders, and the archive open, with the
-// archive's answers turned into what the page should do (sign in again, not found, can't be reached).
+// What every signed-in page needs: who's signed in, their accounts and folders, and the archive (opened only
+// when the page asks for it), with the archive's answers turned into what the page should do (sign in again,
+// not found, can't be reached).
 
 import { notFound, redirect } from "next/navigation";
 import { arrangeFolders } from "@/mail/folders";
 import type { Credentials } from "@/mail/session";
 import type { Account, Folder } from "@/mail/types";
 import { ArchiveUnavailable, NotFound, SignInRefused, type Archive } from "./archive";
-import { accountsFor, requirePerson, withArchive } from "./mail";
+import { accountsFor, foldersFor, requirePerson, withArchiveWhenNeeded } from "./mail";
 
 export interface PageContext {
   readonly credentials: Credentials;
   readonly accounts: readonly Account[];
   readonly folders: readonly Folder[];
-  readonly archive: Archive;
+  /** Opens the person's archive (once; the inbox pages, which ask mail-live instead, usually don't). */
+  readonly archive: () => Promise<Archive>;
 }
 
 export type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
@@ -24,8 +26,8 @@ export async function forPerson<T>(fn: (context: PageContext) => Promise<T>): Pr
   let outcome: "refused" | "missing" | "unavailable" | null = null;
   let value: T | undefined;
   try {
-    value = await withArchive(credentials, async (archive) => {
-      const folders = arrangeFolders(await archive.folders(), accounts);
+    value = await withArchiveWhenNeeded(credentials, async (archive) => {
+      const folders = arrangeFolders(await foldersFor(credentials, archive), accounts);
       return fn({ credentials, accounts, folders, archive });
     });
   } catch (error) {

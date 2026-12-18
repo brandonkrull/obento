@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountsOf, sendingAddresses } from "./accounts";
-import { arrangeFolders } from "./folders";
+import { arrangeFolders, hiddenWhenEmpty } from "./folders";
 import { listDate } from "./format";
 import { decodeModifiedUtf7, folderFromSegments, folderHref, fromRoundcubeLink, messageHref } from "./links";
 import { parseSearch } from "./search";
@@ -40,6 +40,14 @@ describe("arrangeFolders", () => {
       ["Work/Projects", "Projects", 1],
       ["Drafts", "Drafts", 0],
     ]);
+  });
+
+  it("counts only the folders that hide when empty, never All mail or an account", () => {
+    expect(hiddenWhenEmpty({ path: "INBOX", specialUse: null })).toBe(true);
+    expect(hiddenWhenEmpty({ path: "Trash", specialUse: "\\Trash" })).toBe(true);
+    expect(hiddenWhenEmpty({ path: "Unified/All mail", specialUse: null })).toBe(false);
+    expect(hiddenWhenEmpty({ path: "Gmail", specialUse: null })).toBe(false);
+    expect(hiddenWhenEmpty({ path: "Drafts", specialUse: "\\Drafts" })).toBe(false);
   });
 });
 

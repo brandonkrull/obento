@@ -25,7 +25,7 @@ export default async function ReadPage({ params, searchParams }: Props) {
     person: credentials.person,
     accounts,
     folders,
-    message: await archive.message(folder, uid),
+    message: await (await archive()).message(folder, uid),
   }));
   if (!loaded.ok) return <Unavailable />;
   const { person, accounts, folders, message } = loaded.value;
