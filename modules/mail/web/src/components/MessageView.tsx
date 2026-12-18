@@ -1,15 +1,16 @@
 // One message: subject, who and when, what to do with it, the message itself and its attachments.
 
-import { Forward, Paperclip, Reply, ReplyAll, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Forward, Reply, ReplyAll, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { discardDraft, markUnread, setStar } from "@/app/actions";
 import { formatAddresses } from "@/mail/compose";
 import { DRAFTS } from "@/mail/folders";
-import { displayName, fileSize, fullDate } from "@/mail/format";
+import { displayName, fullDate } from "@/mail/format";
 import type { SafeHtml } from "@/mail/html";
-import { messageHref } from "@/mail/links";
+import { folderHref, messageHref } from "@/mail/links";
 import type { MessageView as Message } from "@/mail/types";
+import { Attachments } from "./Attachments";
 import { MessageFrame } from "./MessageFrame";
 import { TextBody } from "./TextBody";
 
@@ -18,6 +19,8 @@ interface Props {
   readonly html: SafeHtml | null;
   readonly showPictures: boolean;
   readonly timeZone: string | undefined;
+  /** The folder's name, for the way back to its list. */
+  readonly folderLabel: string;
 }
 
 const button = "inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-sm hover:bg-card-hover";
@@ -45,10 +48,13 @@ function Line({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
-export function MessageView({ message, html, showPictures, timeZone }: Props) {
+export function MessageView({ message, html, showPictures, timeZone, folderLabel }: Props) {
   const isDraft = message.folder === DRAFTS;
   return (
     <article aria-labelledby="subject" className="flex flex-col gap-4">
+      <Link href={folderHref(message.folder)} data-shortcut="u" className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-soft hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden="true" /> {folderLabel}
+      </Link>
       <h1 id="subject" className="font-serif text-2xl font-medium leading-snug tracking-tight sm:text-3xl">
         {message.subject}
       </h1>
@@ -67,7 +73,7 @@ export function MessageView({ message, html, showPictures, timeZone }: Props) {
         <form action={setStar}>
           <Hidden message={message} />
           <input type="hidden" name="on" value={message.flagged ? "0" : "1"} />
-          <button type="submit" className="rounded-full p-2 text-ink-soft hover:bg-card-hover hover:text-ink" aria-pressed={message.flagged} aria-label={message.flagged ? "Remove star" : "Star"}>
+          <button type="submit" data-shortcut="s" className="rounded-full p-2 text-ink-soft hover:bg-card-hover hover:text-ink" aria-pressed={message.flagged} aria-label={message.flagged ? "Remove star" : "Star"}>
             <Star className={`size-5 ${message.flagged ? "fill-current text-accent" : ""}`} aria-hidden="true" />
           </button>
         </form>
@@ -88,20 +94,20 @@ export function MessageView({ message, html, showPictures, timeZone }: Props) {
           </>
         ) : (
           <>
-            <Link href={writeHref(message, "reply")} className={button}>
+            <Link href={writeHref(message, "reply")} data-shortcut="r" className={button}>
               <Reply className="size-4" aria-hidden="true" /> Reply
             </Link>
             {message.to.length + message.cc.length > 1 ? (
-              <Link href={writeHref(message, "all")} className={button}>
+              <Link href={writeHref(message, "all")} data-shortcut="a" className={button}>
                 <ReplyAll className="size-4" aria-hidden="true" /> Reply all
               </Link>
             ) : null}
-            <Link href={writeHref(message, "forward")} className={button}>
+            <Link href={writeHref(message, "forward")} data-shortcut="f" className={button}>
               <Forward className="size-4" aria-hidden="true" /> Forward
             </Link>
             <form action={markUnread}>
               <Hidden message={message} />
-              <button type="submit" className={button}>Mark unread</button>
+              <button type="submit" data-shortcut="U" className={button}>Mark unread</button>
             </form>
           </>
         )}
@@ -120,27 +126,7 @@ export function MessageView({ message, html, showPictures, timeZone }: Props) {
         {html !== null ? <MessageFrame document={html.document} title={`Message: ${message.subject}`} /> : <TextBody text={message.text} />}
       </div>
 
-      {message.attachments.length ? (
-        <section aria-label="Attachments">
-          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink-soft">
-            <Paperclip className="size-4" aria-hidden="true" /> {message.attachments.length === 1 ? "1 attachment" : `${message.attachments.length} attachments`}
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {message.attachments.map((attachment) => (
-              <li key={attachment.index}>
-                <a
-                  href={`/attachment/${message.uid}/${attachment.index}/${message.folder.split("/").map(encodeURIComponent).join("/")}`}
-                  className="flex flex-col rounded-xl border border-line bg-card px-4 py-2 text-sm hover:bg-card-hover"
-                  download={attachment.filename}
-                >
-                  <span className="max-w-64 truncate font-medium">{attachment.filename}</span>
-                  <span className="text-xs text-ink-soft">{fileSize(attachment.size)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {message.attachments.length ? <Attachments uid={message.uid} folder={message.folder} attachments={message.attachments} /> : null}
     </article>
   );
 }
