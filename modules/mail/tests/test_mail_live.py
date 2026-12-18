@@ -106,6 +106,22 @@ class Gmail(unittest.TestCase):
         self.assertEqual(inbox["unread"], 1)          # what changed (read) is still asked every time
         self.assertEqual(inbox["threads"][1]["latest"]["preview"], "Lemon cake?")
 
+    def test_connections_are_opened_ahead_and_parked(self):
+        live.warm_once()
+        inbox = live.remote(live.account_of("alex", "Gmail"), "inbox")
+        reading = live.remote(live.account_of("alex", "Gmail"), "mail")
+        self.assertEqual(inbox.selected[0], "INBOX")
+        self.assertEqual(reading.selected[0], ALL)
+        refused = live.remote(live.account_of("sam", "Gmail"), "inbox")
+        self.assertIsNone(refused.conn)
+        self.assertIsNotNone(refused.failed)
+        fake.commands.clear()
+        live.warm_once()                               # open ones are left be, refused ones aren't retried yet
+        self.assertFalse(any(" LOGIN " in c for c in fake.commands))
+        write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"))
+        live.warm_once()
+        self.assertNotIn(("sam", "Gmail", "inbox"), live._remotes)
+
     def test_a_dropped_idle_connection_is_replaced_quickly(self):
         r = live.remote(live.account_of("alex", "Gmail"), "inbox")
         live.merged_inbox("alex", "Gmail", "", 1)

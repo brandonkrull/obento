@@ -1092,8 +1092,10 @@ reached and the rest carry on (see "When an alert says an account isn't syncing"
 **When the mail app feels slow**: both parts log a line for anything that kept a page waiting more than a
 second or so, saying what it was waiting on: `sudo docker logs webmail 2>&1 | grep slow` (the archive's sign-in,
 folders, a list or a message; or mail-live) and `sudo docker logs mail-live 2>&1 | grep -E 'slow|reconnect'`
-(Gmail itself; `reconnect` means a connection left idle had been dropped and was replaced). mail-live keeps two
-connections per account (one for the inbox list, one for reading and changes) and fetches each inbox message's
+(Gmail itself; `reconnect` means a connection left idle had been dropped and was replaced). mail-live opens two
+connections per account when it starts (one for the inbox list, one for reading and changes) and keeps them
+open with a NOOP every few minutes (an account whose password is refused is tried again every half hour or when
+someone opens it); it fetches each inbox message's
 headers and preview once; the mail app asks the archive for its folders every few minutes, not on every page.
 
 **Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999

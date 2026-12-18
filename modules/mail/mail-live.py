@@ -55,7 +55,13 @@ MAX_PAGES = 10
 SNIPPET_BYTES = 6000
 MAX_THREAD_MESSAGES = 30
 MAX_BODY = 1 << 16
-IDLE_CLOSE = 600
+# Every account's connections are opened when this starts and kept open, parked where they're needed (Inbox,
+# and All Mail for reading), so nobody waits for Gmail's sign-in or a big All Mail to open. A NOOP every few
+# minutes keeps them from being dropped; after a refused sign-in they're left alone for a while.
+LANES = ("inbox", "mail")
+WARM_EVERY = 60
+KEEP_ALIVE = 240
+RETRY_REFUSED = 1800
 # A connection unused this long is checked with a quick NOOP before use: a home router may have dropped it
 # without either side noticing, and a command on it would otherwise wait the whole TIMEOUT.
 IDLE_CHECK = 60
@@ -416,6 +422,7 @@ class Remote:
         # What a message says doesn't change, so its summary is fetched once; flags and labels every time.
         self.summaries_seen = OrderedDict()
         self.labels_seen = (0.0, None)
+        self.failed = None                     # when keeping it open last failed (a refused sign-in, say)
 
     # Connection --------------------------------------------------------------------------------
 
@@ -455,6 +462,13 @@ class Remote:
                 pass
         self.conn, self.selected = None, None
 
+    def park(self, lane):
+        """Leaves the connection where its next use will be: the inbox, or All Mail (Gmail) for reading."""
+        target = self.special.get("\\all") if lane == "mail" and self.account.gmail else None
+        target = target or "INBOX"
+        if not (self.selected and self.selected[0] == target):   # already there (writable after a change) is fine
+            self.select(target)
+
     def alive(self):
         """False when a connection that sat unused doesn't answer a NOOP quickly (and closes it)."""
         if time.monotonic() - self.used < IDLE_CHECK:
@@ -486,6 +500,7 @@ class Remote:
                 try:
                     result = fn()
                     self.used = time.monotonic()
+                    self.failed = None
                     return result
                 except (imaplib.IMAP4.abort, OSError) as e:
                     self.close()
@@ -767,18 +782,34 @@ def remote(account, lane="mail"):
         return found
 
 
-def close_idle():
+def warm_once():
+    """Opens or refreshes every account's connections, and closes those of accounts no longer listed."""
+    current = read_accounts()
+    listed = {(a.person, a.folder) for a in current}
+    with _remotes_lock:
+        gone = [_remotes.pop(key) for key in [k for k in _remotes if k[:2] not in listed]]
+    for r in gone:
+        with r.lock:
+            r.close()
+    now = time.monotonic()
+    for account in current:
+        for lane in LANES:
+            r = remote(account, lane)
+            if (r.failed is not None and now - r.failed < RETRY_REFUSED) or (r.conn is not None and now - r.used < KEEP_ALIVE):
+                continue
+            try:
+                r.run(lambda r=r, lane=lane: r.park(lane))
+            except (Unreachable, Refused):
+                r.failed = time.monotonic()
+
+
+def keep_warm():
     while True:
-        time.sleep(60)
-        now = time.monotonic()
-        with _remotes_lock:
-            idle = [r for r in _remotes.values() if r.conn is not None and now - r.used > IDLE_CLOSE]
-        for r in idle:
-            if r.lock.acquire(blocking=False):
-                try:
-                    r.close()
-                finally:
-                    r.lock.release()
+        try:
+            warm_once()
+        except Exception as e:                 # the next round tries again
+            log(error=e.__class__.__name__, detail=str(e)[:200], during="keeping connections open")
+        time.sleep(WARM_EVERY)
 
 
 # ------------------------------------------------------------------------------------------- the archive's copy
@@ -983,7 +1014,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    threading.Thread(target=close_idle, daemon=True).start()
+    threading.Thread(target=keep_warm, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Handler)
     server.daemon_threads = True
     log(listening=LISTEN_PORT, archive=f"{ARCHIVE_HOST}:{ARCHIVE_PORT}", accounts=len(read_accounts()))
