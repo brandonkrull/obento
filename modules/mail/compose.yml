@@ -37,6 +37,7 @@ services:
       MAIL_IMAP_PORT: "31143"
       MAIL_SMTP_HOST: mail-send
       MAIL_SMTP_PORT: "587"
+      MAIL_LIVE_URL: http://mail-live:8080
       MAIL_CONFIG: /config
       TZ: ${TZ}
       NEXT_TELEMETRY_DISABLED: "1"
@@ -54,7 +55,7 @@ services:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/signin"]
       start_period: 10s
       timeout: 5s
-    depends_on: [dovecot, mail-send]
+    depends_on: [dovecot, mail-send, mail-live]
     restart: always
 
   # Sending from the archive: Postfix (modules/mail/Dockerfile, built here), which passes mail written in the
@@ -99,6 +100,34 @@ services:
       - ${SSD_DATA}/mail/search-app:/app:ro
       # The search login's password and the tokens' hashes, written by 'sudo obento setup chat --mail'.
       - ${SSD_DATA}/mail/search:/config:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      start_period: 10s
+      timeout: 5s
+    depends_on: [dovecot]
+    restart: always
+
+  # Live mail for the mail app: each person's real inboxes and the changes they make there (archive, delete,
+  # read, star, labels), in Gmail or the account's own server. modules/mail/mail-live.py, copied by install.sh
+  # (which restarts it when it changes). It holds the accounts' passwords (written by install.sh from
+  # mail-accounts, readable by its user only) so the mail app never does, checks each person's archive
+  # password with Dovecot, and keeps a copy in the archive before anything is deleted. Only the mail app
+  # reaches it, on Docker's network; no published port.
+  mail-live:
+    container_name: mail-live
+    image: ${OBENTO_IMAGE_MAIL_LIVE:-python:3.13-alpine}
+    command: ["python", "-I", "/app/mail-live.py"]
+    user: "10004:10004"
+    environment:
+      MAIL_LIVE_ARCHIVE: dovecot:31143
+      MAIL_LIVE_CONFIG: /config
+      TZ: ${TZ}
+    volumes:
+      - ${SSD_DATA}/mail/live-app:/app:ro
+      - ${SSD_DATA}/mail/live:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]

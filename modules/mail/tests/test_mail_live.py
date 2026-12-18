@@ -1,0 +1,245 @@
+"""Tests for mail-live (modules/mail/mail-live.py) against a fake Gmail (fake_gmail.py) and, when the local test
+archive is running (modules/mail/web/dev/up.sh), Dovecot itself.
+
+  python3 -I -m unittest discover -s modules/mail/tests
+"""
+import base64
+import importlib.util
+import imaplib
+import os
+import socket
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from fake_gmail import ALL, TRASH, FakeGmail, sample_message  # noqa: E402
+
+CONFIG = tempfile.mkdtemp()
+fake = FakeGmail("alex@example.com", "app-password").start()
+os.environ.update({"MAIL_LIVE_CONFIG": CONFIG, "MAIL_LIVE_PLAIN": "1", "MAIL_LIVE_GMAIL": f"127.0.0.1:{fake.port}",
+                   "MAIL_LIVE_ARCHIVE": "127.0.0.1:31143"})
+spec = importlib.util.spec_from_file_location("mail_live", HERE.parent / "mail-live.py")
+live = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(live)
+
+
+def archive_running():
+    try:
+        socket.create_connection(("127.0.0.1", 31143), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def write_accounts(*lines):
+    Path(CONFIG, "accounts").write_text("".join("\t".join(line) + "\n" for line in lines))
+    Path(CONFIG, "keep-secret").write_text("keep-password\n")
+
+
+NOW = datetime.now(timezone.utc)
+LUNCH = 7_000_000_000_000_001
+
+
+def fill():
+    with fake.lock:
+        fake.messages.clear()
+    fake.add(sample_message("Grandma <grandma@example.org>", "alex@example.com", "Sunday lunch", "Lemon cake?",
+                            NOW - timedelta(hours=30), "t-lunch-1@example.org"), thread=LUNCH)
+    fake.add(sample_message("Alex <alex@example.com>", "grandma@example.org", "Re: Sunday lunch", "Yes!",
+                            NOW - timedelta(hours=20), "t-lunch-2@example.com", "t-lunch-1@example.org"),
+             thread=LUNCH, labels=("\\Sent",), flags=("\\Seen",))
+    fake.add(sample_message("Coach <coach@club.example>", "alex@example.com", "Practice moved", "5pm today",
+                            NOW - timedelta(hours=1), "t-coach-1@club.example"))
+    fake.add(sample_message("Old <old@example.net>", "alex@example.com", "Archived already", "old",
+                            NOW - timedelta(days=9), "t-old-1@example.net"), labels=())
+
+
+class Pieces(unittest.TestCase):
+    def test_mutf7_round_trip(self):
+        for name in ("Family", "Entwürfe", "A&B", "日本語"):
+            self.assertEqual(live.mutf7_decode(live.mutf7_encode(name)), name)
+        self.assertEqual(live.mutf7_encode("Entwürfe"), "Entw&APw-rfe")
+
+    def test_snippet_skips_quotes_and_markup(self):
+        header = b"Content-Type: text/html; charset=utf-8\r\n"
+        self.assertEqual(live.snippet(header, b"<p>Hello <b>there</b></p><style>p{}</style>"), "Hello there")
+        plain = b"Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n"
+        self.assertEqual(live.snippet(plain, base64.b64encode(b"Hi Alex,\n> old\nsee you")[:-2]), "Hi Alex, see yo")
+
+    def test_fetch_items_with_literals(self):
+        data = [(b'1 (UID 5 FLAGS (\\Seen) BODY[HEADER] {14}', b"Subject: Hi\r\n\r\n"),
+                (b" BODY[TEXT]<0> {5}", b"Hello"), b' X-GM-LABELS (\\Inbox "My label"))', b"2 (UID 6 FLAGS ())"]
+        found = live.fetch_items(data)
+        self.assertEqual(len(found), 2)
+        self.assertEqual(found[0]["UID"], b"5")
+        self.assertEqual(live.item(found[0], "BODY[HEADER]"), b"Subject: Hi\r\n\r\n")
+        self.assertEqual(live.item(found[0], "BODY[TEXT]"), b"Hello")
+        self.assertEqual(live.as_list(found[0]["X-GM-LABELS"]), ["\\Inbox", "My label"])
+        self.assertEqual(found[1]["UID"], b"6")
+
+
+class Gmail(unittest.TestCase):
+    def setUp(self):
+        fill()
+        write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"),
+                       ("sam", "Gmail", "sam@example.com", "gmail", "other"))
+
+    def test_inbox_groups_conversations_newest_first(self):
+        inbox = live.merged_inbox("alex", "*", "", 1)
+        self.assertEqual([t["latest"]["subject"] for t in inbox["threads"]], ["Practice moved", "Sunday lunch"])
+        self.assertEqual(inbox["total"], 2)
+        self.assertEqual(inbox["unread"], 2)
+        self.assertEqual(inbox["threads"][1]["thread"], str(LUNCH))
+        self.assertEqual(inbox["threads"][0]["latest"]["preview"], "5pm today")
+        self.assertEqual(inbox["problems"], [])
+
+    def test_search_uses_gmail_search(self):
+        inbox = live.merged_inbox("alex", "Gmail", "lemon", 1)
+        self.assertEqual([t["latest"]["subject"] for t in inbox["threads"]], ["Sunday lunch"])
+
+    def test_thread_has_every_message_including_sent(self):
+        thread, total = live.remote(live.account_of("alex", "Gmail")).thread(str(LUNCH))
+        self.assertEqual(total, 2)
+        self.assertIn(b"Yes!", base64.b64decode(thread[1]["raw"]))
+        self.assertFalse(thread[0]["seen"])          # reading over IMAP doesn't mark it read (BODY.PEEK)
+
+    def test_archive_read_star_label(self):
+        account = live.account_of("alex", "Gmail")
+        r = live.remote(account)
+        never = lambda *_: self.fail("archiving must not touch the archive")
+        r.act([str(LUNCH)], "read", "", never)
+        r.act([str(LUNCH)], "star", "", never)
+        r.act([str(LUNCH)], "label", "Familie & Freunde", never)
+        r.act([str(LUNCH)], "archive", "", never)
+        first, second = fake.messages[0], fake.messages[1]
+        self.assertIn("\\Seen", first.flags)
+        self.assertNotIn("\\Flagged", first.flags)
+        self.assertIn("\\Flagged", second.flags)       # the newest message of the conversation gets the star
+        self.assertIn("Familie &- Freunde", first.labels)
+        self.assertNotIn("\\Inbox", first.labels)
+        self.assertEqual([t["latest"]["subject"] for t in live.merged_inbox("alex", "*", "", 1)["threads"]],
+                         ["Practice moved"])
+        r.act([str(LUNCH)], "inbox", "", never)
+        self.assertIn("\\Inbox", first.labels)
+
+    def test_trash_keeps_a_copy_first(self):
+        kept = []
+        live.remote(live.account_of("alex", "Gmail")).act([str(fake.messages[2].thread)], "trash", "",
+                                                           lambda account, raws: kept.extend(raws))
+        self.assertEqual(len(kept), 1)
+        self.assertIn(b"Practice moved", base64.b64decode(kept[0]["raw"]))
+        self.assertEqual(fake.messages[2].place, "trash")
+
+    def test_trash_stops_when_the_copy_fails(self):
+        def fail(*_):
+            raise live.Unreachable("archive down")
+        with self.assertRaises(live.Unreachable):
+            live.remote(live.account_of("alex", "Gmail")).act([str(fake.messages[2].thread)], "trash", "", fail)
+        self.assertEqual(fake.messages[2].place, "all")
+
+    def test_labels_are_the_users_own(self):
+        self.assertEqual(live.remote(live.account_of("alex", "Gmail")).labels(), ["Family", "Receipts"])
+
+    def test_people_see_only_their_accounts(self):
+        with self.assertRaises(live.Refused):
+            live.account_of("alex", "Nope")
+        self.assertEqual([a.folder for a in live.accounts_of("sam")], ["Gmail"])
+
+    def test_wrong_app_password_is_reported_per_account(self):
+        write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "wrong"))
+        inbox = live.merged_inbox("alex", "*", "", 1)
+        self.assertEqual(inbox["threads"], [])
+        self.assertIn("app password", inbox["problems"][0]["problem"])
+
+    def test_bad_ids_and_actions_are_refused(self):
+        with self.assertRaises(live.Refused):
+            live.answer("alex", "POST", "/act", {}, {"account": "Gmail", "action": "explode", "ids": ["1"]})
+        with self.assertRaises(live.Refused):
+            live.answer("alex", "POST", "/act", {}, {"account": "Gmail", "action": "archive", "ids": ["1 OR 2"]})
+
+
+class OtherServer(unittest.TestCase):
+    """An account on another IMAP server (imap=host:port in mail-accounts): no conversations, labels or archive
+    label; trash and spam are folders."""
+
+    def setUp(self):
+        fill()
+        write_accounts(("alex", "Work", "alex@example.com", f"127.0.0.1:{fake.port}", "app-password"))
+
+    def test_each_message_is_its_own_conversation(self):
+        inbox = live.merged_inbox("alex", "Work", "", 1)
+        self.assertEqual([t["count"] for t in inbox["threads"]], [1, 1])
+        self.assertEqual(inbox["threads"][0]["thread"], str(fake.messages[2].uid))
+
+    def test_trash_moves_to_its_trash_folder_after_keeping_a_copy(self):
+        kept = []
+        live.remote(live.account_of("alex", "Work")).act([str(fake.messages[2].uid)], "trash", "",
+                                                          lambda account, raws: kept.extend(raws))
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(fake.messages[2].place, "trash")
+
+    def test_without_an_archive_folder_archiving_is_refused(self):
+        with self.assertRaises(live.Refused) as refused:
+            live.remote(live.account_of("alex", "Work")).act([str(fake.messages[2].uid)], "archive", "", None)
+        self.assertIn("no Archive folder", str(refused.exception))
+        self.assertIn("\\Inbox", fake.messages[2].labels)
+
+    def test_labels_are_gmails_only(self):
+        with self.assertRaises(live.Refused):
+            live.remote(live.account_of("alex", "Work")).act([str(fake.messages[2].uid)], "label", "Family", None)
+
+
+@unittest.skipUnless(archive_running(), "the local test archive isn't running (modules/mail/web/dev/up.sh)")
+class WithArchive(unittest.TestCase):
+    """mail-live against the local Dovecot: who may ask, and the archive's copy before a delete."""
+
+    def setUp(self):
+        fill()
+        write_accounts(("alex", "Gmail", "alex@example.com", "gmail", "app-password"))
+
+    def test_people_are_checked_with_the_archive(self):
+        self.assertTrue(live.check_person("alex", "alex-password"))
+        self.assertFalse(live.check_person("alex", "wrong"))
+        self.assertFalse(live.check_person("alex*sync", "sync-password"))
+
+    def test_the_keep_login_can_add_but_not_delete(self):
+        conn = imaplib.IMAP4("127.0.0.1", 31143)
+        conn.login("alex*keep", "keep-password")
+        conn.select("Gmail")
+        typ, _ = conn.uid("STORE", "1:*", "+FLAGS", "(\\Deleted)")
+        flags_ok = typ == "OK"
+        typ, data = conn.uid("FETCH", "1", "(FLAGS)")
+        conn.logout()
+        # Dovecot ignores a flag the login has no right to (t): nothing is marked for deletion.
+        self.assertTrue(flags_ok)
+        self.assertNotIn(b"\\Deleted", data[0])
+
+    def test_a_message_the_sync_hasnt_copied_is_kept_before_it_goes(self):
+        unique = f"t-new-{datetime.now().timestamp()}@club.example"
+        message = fake.add(sample_message("Coach <coach@club.example>", "alex@example.com", "Brand new", "just now",
+                                          NOW, unique))
+        live.remote(live.account_of("alex", "Gmail")).act([str(message.thread)], "trash", "", live.keep_in_archive)
+        self.assertEqual(message.place, "trash")
+        conn = imaplib.IMAP4("127.0.0.1", 31143)
+        conn.login("alex", "alex-password")
+        conn.select("Gmail", readonly=True)
+        typ, data = conn.uid("SEARCH", "HEADER", "Message-ID", f'"<{unique}>"')
+        conn.logout()
+        self.assertEqual(len(data[0].split()), 1)
+        # Deleting it again (Gmail's trash emptied and the same message seen again) doesn't copy it twice.
+        message.place = "all"
+        live.remote(live.account_of("alex", "Gmail")).act([str(message.thread)], "trash", "", live.keep_in_archive)
+        conn = imaplib.IMAP4("127.0.0.1", 31143)
+        conn.login("alex", "alex-password")
+        conn.select("Gmail", readonly=True)
+        typ, data = conn.uid("SEARCH", "HEADER", "Message-ID", f'"<{unique}>"')
+        conn.logout()
+        self.assertEqual(len(data[0].split()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

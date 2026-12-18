@@ -7,6 +7,8 @@ export interface MailEnv {
   readonly smtpPort: number;
   /** Where install.sh puts the account list (accounts) and the app's key (secret). */
   readonly configDir: string;
+  /** mail-live, for the live inboxes; unset shows the archive only. */
+  readonly liveUrl: string | undefined;
   readonly timeZone: string | undefined;
 }
 
@@ -27,6 +29,7 @@ export function readEnv(): MailEnv {
     smtpHost: value("MAIL_SMTP_HOST") ?? "mail-send",
     smtpPort: port("MAIL_SMTP_PORT", 587),
     configDir: value("MAIL_CONFIG") ?? "/config",
+    liveUrl: value("MAIL_LIVE_URL")?.replace(/\/+$/, ""),
     timeZone: value("TZ"),
   };
 }

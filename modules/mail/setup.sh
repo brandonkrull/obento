@@ -33,25 +33,6 @@ esac
 read_accounts
 docker ps --format '{{.Names}}' | grep -qx dovecot || die "Dovecot isn't running: 'obento up' first."
 
-# hash_line <name> <password>: a passwd-file line. The password goes through stdin, never the command line.
-hash_line() {
-  local hash
-  hash="$(printf '%s' "$2" | openssl passwd -6 -stdin)"
-  # shellcheck disable=SC2016  # $6$ is SHA-512 crypt's prefix, not a variable
-  [[ "$hash" == '$6$'* ]] || die "openssl couldn't hash the password."
-  printf '%s:{SHA512-CRYPT}%s\n' "$1" "$hash"
-}
-
-# set_hash <file> <name> <line>: replace or add one line, keeping the file's owner and mode.
-set_hash() {
-  local tmp
-  tmp="$(mktemp)"
-  grep -v "^$2:" "$1" > "$tmp" || true
-  printf '%s\n' "$3" >> "$tmp"
-  install -m 640 -o root -g 1000 "$tmp" "$1"
-  rm -f "$tmp"
-}
-
 # Chat's mail: one token per person, kept only as a hash; whoever holds it reads that person's archive and,
 # unless it's read-only, sends from their accounts.
 if [[ -n "$TOKEN_FOR$REVOKE" ]]; then
