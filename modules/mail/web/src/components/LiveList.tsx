@@ -97,7 +97,11 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
             const labels = ownLabels(thread.latest.labels);
             const people = thread.people.length ? thread.people.join(", ") : thread.latest.from?.address ?? "Unknown sender";
             return (
-              <li key={key} className={`flex items-stretch ${chosen.has(key) ? "bg-accent-soft" : ""}`}>
+              // The whole row (checkbox included) lights up when its conversation is focused (j/k, Tab).
+              <li
+                key={key}
+                className={`flex items-stretch hover:bg-card-hover has-[[data-row]:focus-visible]:bg-card-hover has-[[data-row]:focus-visible]:outline-2 has-[[data-row]:focus-visible]:-outline-offset-2 has-[[data-row]:focus-visible]:outline-accent ${chosen.has(key) ? "bg-accent-soft" : ""}`}
+              >
                 <label className="flex cursor-pointer items-center pl-4 pr-1 sm:pl-5">
                   <span className="sr-only">Choose {thread.latest.subject}</span>
                   <input
@@ -112,7 +116,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                 <Link
                   href={`/c/${encodeURIComponent(thread.account)}/${thread.thread}${here === "/inbox" ? "" : "?from=account"}`}
                   data-row
-                  className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 hover:bg-card-hover focus-visible:bg-card-hover focus-visible:outline-offset-[-3px] sm:pr-5"
+                  className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:pr-5"
                 >
                   <span className={`truncate ${thread.unread ? "font-semibold text-ink" : "text-ink-soft"}`}>
                     {thread.unread ? <span className="sr-only">Unread. </span> : null}
