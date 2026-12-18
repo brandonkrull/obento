@@ -12,6 +12,7 @@ import { ownLabels } from "@/mail/labels";
 import { selectionKey } from "@/mail/selection";
 import type { MessageView } from "@/mail/types";
 import { Attachments } from "./Attachments";
+import { ConversationActions } from "./ConversationActions";
 import { MessageFrame } from "./MessageFrame";
 import { TextBody } from "./TextBody";
 
@@ -105,10 +106,7 @@ export function Conversation(props: Props) {
         </ul>
       ) : null}
 
-      <form action={act} className="flex flex-wrap items-center gap-2">
-        <input type="hidden" name="chosen" value={key} />
-        <input type="hidden" name="back" value={here} />
-        <input type="hidden" name="afterwards" value={inboxHref} />
+      <ConversationActions chosen={key} back={here} afterwards={inboxHref} className="flex flex-wrap items-center gap-2">
         {inInbox ? (
           <ActionButton action="archive" shortcut="e"><Archive className="size-4" aria-hidden="true" /> Archive</ActionButton>
         ) : kind === "gmail" ? (
@@ -128,7 +126,7 @@ export function Conversation(props: Props) {
             <button type="submit" name="action" value="label" className="rounded-full px-3 py-1.5 hover:bg-card-hover">Add</button>
           </span>
         ) : null}
-      </form>
+      </ConversationActions>
 
       {hasRemote && !showPictures ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft px-4 py-2.5 text-sm">

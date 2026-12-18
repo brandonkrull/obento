@@ -6,14 +6,17 @@
 // mail changes (new mail, or read or archived elsewhere), but not while something is chosen: then once nothing is.
 
 import { Archive, ChevronLeft, ChevronRight, MailOpen, Mail, Paperclip, ShieldAlert, Star, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { act } from "@/app/live/actions";
 import { listDate } from "@/mail/format";
 import { ownLabels } from "@/mail/labels";
+import { withNotice } from "@/mail/notice";
 import { selectionKey } from "@/mail/selection";
 import type { LiveInbox } from "@/mail/types";
+import { sendChange } from "./change";
+import { hide, unhide, useGone } from "./leaving";
 import { RememberList } from "./RememberList";
 import { useLiveChanges } from "./useLiveChanges";
 
@@ -28,6 +31,10 @@ interface Props {
 }
 
 const AHEAD_MS = 120;
+/** How many conversations at the top are fetched ahead once the list is shown (those with attachments aren't:
+    opening one downloads its files). */
+const AHEAD_ROWS = 5;
+const LEAVING = new Set(["archive", "trash", "spam"]);
 
 const tool = "inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-sm hover:bg-card-hover disabled:opacity-50";
 
@@ -43,9 +50,22 @@ function pageHref(here: string, query: string, page: number): string {
   return `${here}${search ? `?${search}` : ""}`;
 }
 
+/** A line under the row that was clicked, while its conversation loads. */
+function Opening() {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-accent" /> : null;
+}
+
 export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const router = useRouter();
+  const gone = useGone();
+  const threads = inbox.threads.filter((t) => !gone.has(selectionKey(t.account, t.thread)));
+  // Once mail-live's own answer no longer has a conversation, there's nothing left to hide.
+  useEffect(() => {
+    const listed = new Set(inbox.threads.map((t) => selectionKey(t.account, t.thread)));
+    unhide([...gone].filter((key) => !listed.has(key)));
+  }, [inbox, gone]);
   // A conversation that stays focused (j/k) or under the pointer a moment is fetched ahead, so opening it is
   // instant. Fetching doesn't mark it read: the conversation page does that once it's shown (MarkRead).
   const ahead = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -57,6 +77,13 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
     [router],
   );
   useEffect(() => () => clearTimeout(ahead.current), []);
+  useEffect(() => {
+    const top = inbox.threads.filter((t) => !t.attachments).slice(0, AHEAD_ROWS);
+    const idle = setTimeout(() => {
+      for (const t of top) router.prefetch(conversationHref(t.account, t.thread, here), { kind: "full" });
+    }, 500);
+    return () => clearTimeout(idle);
+  }, [inbox, here, router]);
   // News while something is chosen waits (behind) until nothing is, so the list doesn't change under the choice.
   const choosing = useRef(false);
   const behind = useRef(false);
@@ -81,9 +108,31 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
       return next;
     });
 
+  // Archive, delete and spam take the conversations off the list at once; mail-live makes the change meanwhile,
+  // and they come back with the reason if it can't. (Without scripts, the form goes to act as before.)
+  const leave = (event: FormEvent<HTMLFormElement>) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (!(submitter instanceof HTMLButtonElement) || !LEAVING.has(submitter.value)) return;
+    event.preventDefault();
+    const form = new FormData(event.currentTarget, submitter);
+    const keys = form.getAll("chosen").map(String);
+    hide(keys);
+    setChosen(new Set());
+    void sendChange(form).then(
+      ({ done, problem }) => {
+        if (problem !== null) unhide(keys);
+        router.replace(problem !== null ? withNotice(back, "problem", problem) : done !== null ? withNotice(back, "done", done) : back);
+      },
+      () => {
+        unhide(keys);
+        router.refresh();
+      },
+    );
+  };
+
   return (
-    <form action={act} data-live-list className="flex flex-col gap-3">
-      <RememberList hrefs={inbox.threads.map((t) => conversationHref(t.account, t.thread, here))} />
+    <form action={act} onSubmit={leave} data-live-list className="flex flex-col gap-3">
+      <RememberList hrefs={threads.map((t) => conversationHref(t.account, t.thread, here))} />
       <input type="hidden" name="back" value={back} />
       {/* On phones the toolbar shows once something is chosen; wider screens always show it. */}
       <div className={`${chosen.size === 0 ? "hidden sm:flex" : "flex"} flex-wrap items-center gap-2`} role="toolbar" aria-label="With the chosen conversations">
@@ -105,13 +154,13 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
         {chosen.size > 0 ? <span className="text-sm text-ink-soft">{chosen.size} chosen</span> : null}
       </div>
 
-      {inbox.threads.length === 0 ? (
+      {threads.length === 0 ? (
         <p className="rounded-2xl border border-line bg-card px-5 py-8 text-center text-ink-soft">
           {query ? "Nothing in the inbox matches. Try All mail, which has everything." : "Nothing in the inbox. Nicely done."}
         </p>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
-          {inbox.threads.map((thread) => {
+          {threads.map((thread) => {
             const key = selectionKey(thread.account, thread.thread);
             const labels = ownLabels(thread.latest.labels);
             const people = thread.people.length ? thread.people.join(", ") : thread.latest.from?.address ?? "Unknown sender";
@@ -139,7 +188,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                   onMouseEnter={() => fetchAhead(href)}
                   onMouseLeave={() => clearTimeout(ahead.current)}
                   data-row
-                  className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:pr-5"
+                  className="relative grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:pr-5"
                 >
                   <span className={`truncate ${thread.unread ? "font-semibold text-ink" : "text-ink-soft"}`}>
                     {thread.unread ? <span className="sr-only">Unread. </span> : null}
@@ -161,6 +210,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                       {thread.latest.preview ? <span className="text-ink-soft"> — {thread.latest.preview}</span> : null}
                     </span>
                   </span>
+                  <Opening />
                 </Link>
               </li>
             );
