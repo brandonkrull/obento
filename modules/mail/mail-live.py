@@ -284,6 +284,31 @@ def html_text(markup):
     return html.unescape(markup)
 
 
+def has_attachments(structure, related=False):
+    """Whether a BODYSTRUCTURE holds a file someone attached: a part marked as an attachment or with a file name,
+    or a forwarded message. Pictures a message's own HTML shows (multipart/related, with a Content-ID) aren't."""
+    if not isinstance(structure, list) or not structure:
+        return False
+    if isinstance(structure[0], list):     # multipart: its parts, then its subtype
+        count = next((i for i, p in enumerate(structure) if not isinstance(p, list)), len(structure))
+        subtype = as_text(structure[count]).lower() if count < len(structure) else ""
+        return any(has_attachments(p, subtype == "related") for p in structure[:count])
+    kind, subtype = as_text(structure[0]).lower(), as_text(structure[1]).lower() if len(structure) > 1 else ""
+    if kind == "message" and subtype == "rfc822":
+        return True
+    content_id = structure[3] if len(structure) > 3 else None
+    if related and isinstance(content_id, bytes) and not isinstance(content_id, Atom):
+        return False
+    params = structure[2] if len(structure) > 2 and isinstance(structure[2], list) else []
+    named = any(as_text(params[i]).lower() == "name" for i in range(0, len(params) - 1, 2))
+    for field in structure[7:]:
+        if isinstance(field, list) and field and as_text(field[0]).lower() in ("attachment", "inline"):
+            extra = field[1] if len(field) > 1 and isinstance(field[1], list) else []
+            named = named or any(as_text(extra[i]).lower() == "filename" for i in range(0, len(extra) - 1, 2))
+            return named or as_text(field[0]).lower() == "attachment"
+    return named
+
+
 def snippet(header, text):
     """A short preview from a message's headers and the start of its body (which may be cut off)."""
     try:
@@ -593,7 +618,7 @@ class Remote:
         new = [u for u in uids if u not in known]
         found = []
         if new:
-            wanted = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.%d>%s)" % (
+            wanted = "(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.%d>%s)" % (
                 SNIPPET_BYTES, " X-GM-THRID X-GM-MSGID" + gmail if self.account.gmail else "")
             for f in fetch_items(self.uid("FETCH", ",".join(map(str, new)), wanted)):
                 uid = int(as_text(f.get("UID") or 0))
@@ -604,6 +629,7 @@ class Remote:
                     "id": as_text(f.get("X-GM-MSGID")) if self.account.gmail else str(uid),
                     "thread": as_text(f.get("X-GM-THRID")) if self.account.gmail else str(uid),
                     "arrived": arrival(f.get("INTERNALDATE")),
+                    "attachments": has_attachments(f.get("BODYSTRUCTURE")),
                     "preview": snippet(header if isinstance(header, bytes) else b"",
                                        text if isinstance(text, bytes) else b""),
                 }
@@ -1073,6 +1099,7 @@ def merged_inbox(person, folder, query, page):
             "latest": {k: latest[k] for k in ("id", "from", "subject", "arrived", "preview", "labels")},
             "people": people[:3], "count": len(messages),
             "unread": any(not m["seen"] for m in messages), "starred": any(m["flagged"] for m in messages),
+            "attachments": any(m.get("attachments") for m in messages),
         })
     found.sort(key=lambda t: t["latest"]["arrived"], reverse=True)
     start = (page - 1) * PAGE_SIZE
