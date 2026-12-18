@@ -21,16 +21,17 @@ export default async function ReadPage({ params, searchParams }: Props) {
   if (!Number.isSafeInteger(uid) || uid <= 0) notFound();
   const folder = folderFromSegments(segments);
   const showPictures = (await searchParams).pictures === "1";
-  const loaded = await forPerson(async ({ credentials, folders, archive }) => ({
+  const loaded = await forPerson(async ({ credentials, accounts, folders, archive }) => ({
     person: credentials.person,
+    accounts,
     folders,
     message: await archive.message(folder, uid),
   }));
   if (!loaded.ok) return <Unavailable />;
-  const { person, folders, message } = loaded.value;
+  const { person, accounts, folders, message } = loaded.value;
   const html = message.html === null ? null : safeHtml(message.html, message.inline, showPictures);
   return (
-    <Shell person={person} folders={folders} current={folder}>
+    <Shell person={person} folders={folders} accounts={accounts} current={folder}>
       <MessageView message={message} html={html} showPictures={showPictures} timeZone={mailEnv().timeZone} folderLabel={folderLabel(folder, folders)} />
     </Shell>
   );

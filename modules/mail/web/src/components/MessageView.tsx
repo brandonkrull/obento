@@ -10,7 +10,7 @@ import { displayName, fullDate } from "@/mail/format";
 import type { SafeHtml } from "@/mail/html";
 import { folderHref, messageHref } from "@/mail/links";
 import type { MessageView as Message } from "@/mail/types";
-import { Attachments } from "./Attachments";
+import { archiveAttachments, Attachments } from "./Attachments";
 import { MessageFrame } from "./MessageFrame";
 import { TextBody } from "./TextBody";
 
@@ -126,7 +126,7 @@ export function MessageView({ message, html, showPictures, timeZone, folderLabel
         {html !== null ? <MessageFrame document={html.document} title={`Message: ${message.subject}`} /> : <TextBody text={message.text} />}
       </div>
 
-      {message.attachments.length ? <Attachments uid={message.uid} folder={message.folder} attachments={message.attachments} /> : null}
+      {message.attachments.length ? <Attachments {...archiveAttachments(message.uid, message.folder)} attachments={message.attachments} /> : null}
     </article>
   );
 }

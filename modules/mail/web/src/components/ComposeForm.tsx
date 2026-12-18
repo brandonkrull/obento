@@ -9,6 +9,10 @@ import { write, type WriteState } from "@/app/write/actions";
 import { fileSize } from "@/mail/format";
 import type { Attachment } from "@/mail/types";
 
+export type ComposeSource =
+  | { readonly kind: "archive"; readonly folder: string; readonly uid: number }
+  | { readonly kind: "live"; readonly account: string; readonly id: string };
+
 export interface ComposeStart {
   readonly addresses: readonly string[];
   readonly from: string;
@@ -20,7 +24,9 @@ export interface ComposeStart {
   readonly inReplyTo: string | null;
   readonly references: readonly string[];
   /** The message whose attachments can be kept (a forward's original, or the draft being finished). */
-  readonly source: { readonly folder: string; readonly uid: number } | null;
+  readonly source: ComposeSource | null;
+  /** Where to go once it's sent (the conversation it answers), else All mail or the inbox. */
+  readonly back: string | null;
   readonly sourceAttachments: readonly Attachment[];
   readonly draftUid: number | null;
   readonly heading: string;
@@ -66,8 +72,12 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
       <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">{start.heading}</h1>
       <input type="hidden" name="inReplyTo" value={start.inReplyTo ?? ""} />
       <input type="hidden" name="references" value={start.references.join(" ")} />
-      <input type="hidden" name="sourceFolder" value={start.source?.folder ?? ""} />
-      <input type="hidden" name="sourceUid" value={start.source?.uid ?? ""} />
+      <input type="hidden" name="sourceKind" value={start.source?.kind ?? ""} />
+      <input type="hidden" name="sourceFolder" value={start.source?.kind === "archive" ? start.source.folder : ""} />
+      <input type="hidden" name="sourceUid" value={start.source?.kind === "archive" ? start.source.uid : ""} />
+      <input type="hidden" name="sourceAccount" value={start.source?.kind === "live" ? start.source.account : ""} />
+      <input type="hidden" name="sourceId" value={start.source?.kind === "live" ? start.source.id : ""} />
+      <input type="hidden" name="back" value={start.back ?? ""} />
       <input type="hidden" name="draftUid" value={start.draftUid ?? ""} />
 
       <div className="overflow-hidden rounded-2xl border border-line bg-card">

@@ -3,13 +3,33 @@
 // Gmail-style keyboard shortcuts (src/mail/shortcuts.ts) on every signed-in page, and the list of them behind ?.
 
 import { useEffect, useRef, useState } from "react";
-import { isTyping, nextRow, shortcutFor, SHORTCUTS } from "@/mail/shortcuts";
+import { isTyping, nextRow, ON_CHOSEN, shortcutFor, SHORTCUTS } from "@/mail/shortcuts";
 
 function press(key: string): boolean {
   const target = document.querySelector<HTMLElement>(`[data-shortcut="${CSS.escape(key)}"]`);
   if (target === null) return false;
   target.click();
   return true;
+}
+
+/** The choose box of the list row that has the focus, if any. */
+function focusedBox(): HTMLInputElement | null {
+  const row = (document.activeElement as HTMLElement | null)?.closest("[data-row]");
+  return row?.closest("li")?.querySelector<HTMLInputElement>('input[type="checkbox"][name="chosen"]') ?? null;
+}
+
+/** In a live list with nothing chosen, choose the focused row first, then press once the toolbar is enabled. */
+function pressOnChosen(key: string): boolean {
+  const list = document.querySelector("[data-live-list]");
+  if (list === null) return press(key);
+  if (list.querySelector('input[name="chosen"]:checked') === null) {
+    const box = focusedBox();
+    if (box === null) return false;
+    box.click();
+    requestAnimationFrame(() => requestAnimationFrame(() => press(key)));
+    return true;
+  }
+  return press(key);
 }
 
 function rows(): HTMLElement[] {
@@ -65,6 +85,18 @@ export function Shortcuts() {
         return;
       }
       if (shortcut === "Enter") return; // a focused row is a link: Enter opens it already
+      if (shortcut === "x") {
+        const box = focusedBox();
+        if (box !== null) {
+          event.preventDefault();
+          box.click();
+        }
+        return;
+      }
+      if (ON_CHOSEN.has(shortcut)) {
+        if (pressOnChosen(shortcut)) event.preventDefault();
+        return;
+      }
       if (press(shortcut)) event.preventDefault();
     }
     window.addEventListener("keydown", onKey);

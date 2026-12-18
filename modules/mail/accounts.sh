@@ -143,5 +143,36 @@ write_send_maps() {
   done
 }
 
+# write_live_accounts <file>: each account for mail-live (the mail app's live inboxes), one tab-separated line
+#   person folder address server password   (server: "gmail", or the IMAP server as host or host:port)
+# It holds the passwords: install.sh keeps it readable by root and mail-live only.
+write_live_accounts() {
+  local i
+  : > "$1"
+  for i in "${!ACCOUNT_PERSON[@]}"; do
+    printf '%s\t%s\t%s\t%s\t%s\n' "${ACCOUNT_PERSON[$i]}" "${ACCOUNT_FOLDER[$i]}" "${ACCOUNT_ADDRESS[$i]}" \
+      "${ACCOUNT_SERVER[$i]:-gmail}" "${ACCOUNT_PASSWORD[$i]}" >> "$1"
+  done
+}
+
 # The people in the list, once each.
 account_people() { printf '%s\n' "${ACCOUNT_PERSON[@]}" | sort -u; }
+
+# hash_line <name> <password>: a passwd-file line. The password goes through stdin, never the command line.
+hash_line() {
+  local hash
+  hash="$(printf '%s' "$2" | openssl passwd -6 -stdin)"
+  # shellcheck disable=SC2016  # $6$ is SHA-512 crypt's prefix, not a variable
+  [[ "$hash" == '$6$'* ]] || die "openssl couldn't hash the password."
+  printf '%s:{SHA512-CRYPT}%s\n' "$1" "$hash"
+}
+
+# set_hash <file> <name> <line>: replace or add one line, keeping the file's owner and mode.
+set_hash() {
+  local tmp
+  tmp="$(mktemp)"
+  grep -v "^$2:" "$1" > "$tmp" || true
+  printf '%s\n' "$3" >> "$tmp"
+  install -m 640 -o root -g 1000 "$tmp" "$1"
+  rm -f "$tmp"
+}
