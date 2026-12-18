@@ -14,6 +14,7 @@ import { listDate } from "@/mail/format";
 import { ownLabels } from "@/mail/labels";
 import { selectionKey } from "@/mail/selection";
 import type { LiveInbox } from "@/mail/types";
+import { RememberList } from "./RememberList";
 import { useLiveChanges } from "./useLiveChanges";
 
 interface Props {
@@ -26,7 +27,13 @@ interface Props {
   readonly timeZone: string | undefined;
 }
 
+const AHEAD_MS = 120;
+
 const tool = "inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-sm hover:bg-card-hover disabled:opacity-50";
+
+function conversationHref(account: string, thread: string, here: string): string {
+  return `/c/${encodeURIComponent(account)}/${thread}${here === "/inbox" ? "" : "?from=account"}`;
+}
 
 function pageHref(here: string, query: string, page: number): string {
   const params = new URLSearchParams();
@@ -39,6 +46,17 @@ function pageHref(here: string, query: string, page: number): string {
 export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const router = useRouter();
+  // A conversation that stays focused (j/k) or under the pointer a moment is fetched ahead, so opening it is
+  // instant. Fetching doesn't mark it read: the conversation page does that once it's shown (MarkRead).
+  const ahead = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fetchAhead = useCallback(
+    (href: string) => {
+      clearTimeout(ahead.current);
+      ahead.current = setTimeout(() => router.prefetch(href, { kind: "full" }), AHEAD_MS);
+    },
+    [router],
+  );
+  useEffect(() => () => clearTimeout(ahead.current), []);
   // News while something is chosen waits (behind) until nothing is, so the list doesn't change under the choice.
   const choosing = useRef(false);
   const behind = useRef(false);
@@ -65,6 +83,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
 
   return (
     <form action={act} data-live-list className="flex flex-col gap-3">
+      <RememberList hrefs={inbox.threads.map((t) => conversationHref(t.account, t.thread, here))} />
       <input type="hidden" name="back" value={back} />
       {/* On phones the toolbar shows once something is chosen; wider screens always show it. */}
       <div className={`${chosen.size === 0 ? "hidden sm:flex" : "flex"} flex-wrap items-center gap-2`} role="toolbar" aria-label="With the chosen conversations">
@@ -96,6 +115,7 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
             const key = selectionKey(thread.account, thread.thread);
             const labels = ownLabels(thread.latest.labels);
             const people = thread.people.length ? thread.people.join(", ") : thread.latest.from?.address ?? "Unknown sender";
+            const href = conversationHref(thread.account, thread.thread, here);
             return (
               // The whole row (checkbox included) lights up when its conversation is focused (j/k, Tab).
               <li
@@ -114,7 +134,10 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                   />
                 </label>
                 <Link
-                  href={`/c/${encodeURIComponent(thread.account)}/${thread.thread}${here === "/inbox" ? "" : "?from=account"}`}
+                  href={href}
+                  onFocus={() => fetchAhead(href)}
+                  onMouseEnter={() => fetchAhead(href)}
+                  onMouseLeave={() => clearTimeout(ahead.current)}
                   data-row
                   className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:pr-5"
                 >

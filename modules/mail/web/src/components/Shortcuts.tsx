@@ -2,8 +2,10 @@
 
 // Gmail-style keyboard shortcuts (src/mail/shortcuts.ts) on every signed-in page, and the list of them behind ?.
 
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { isTyping, nextRow, ON_CHOSEN, shortcutFor, SHORTCUTS } from "@/mail/shortcuts";
+import { isTyping, neighbour, nextRow, ON_CHOSEN, shortcutFor, SHORTCUTS } from "@/mail/shortcuts";
+import { rememberedList } from "./RememberList";
 
 function press(key: string): boolean {
   const target = document.querySelector<HTMLElement>(`[data-shortcut="${CSS.escape(key)}"]`);
@@ -12,10 +14,16 @@ function press(key: string): boolean {
   return true;
 }
 
+/** The list row that has the focus: its link, or anything else in its line (its choose box). */
+function focusedRow(): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  if (active?.hasAttribute("data-row")) return active;
+  return active?.closest("li")?.querySelector<HTMLElement>("[data-row]") ?? null;
+}
+
 /** The choose box of the list row that has the focus, if any. */
 function focusedBox(): HTMLInputElement | null {
-  const row = (document.activeElement as HTMLElement | null)?.closest("[data-row]");
-  return row?.closest("li")?.querySelector<HTMLInputElement>('input[type="checkbox"][name="chosen"]') ?? null;
+  return focusedRow()?.closest("li")?.querySelector<HTMLInputElement>('input[type="checkbox"][name="chosen"]') ?? null;
 }
 
 /** In a live list with nothing chosen, choose the focused row first, then press once the toolbar is enabled. */
@@ -36,9 +44,26 @@ function rows(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-row]"));
 }
 
+/** A live conversation (not an archive message: opening one there marks it read, so it isn't fetched ahead). */
+function isConversation(path: string): boolean {
+  return path.startsWith("/c/");
+}
+
 export function Shortcuts() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [, setOpen] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // On an open conversation, the next and previous ones in its list are fetched ahead, so j and k are instant.
+  useEffect(() => {
+    if (!isConversation(pathname)) return;
+    const list = rememberedList();
+    for (const key of ["j", "k"] as const) {
+      const href = neighbour(list, pathname, key);
+      if (href !== null) router.prefetch(href, { kind: "full" });
+    }
+  }, [pathname, router]);
 
   useEffect(() => {
     let previous: string | null = null;
@@ -68,7 +93,17 @@ export function Shortcuts() {
       }
       if (shortcut === "j" || shortcut === "k") {
         const list = rows();
-        const current = list.indexOf(document.activeElement as HTMLElement);
+        if (list.length === 0) {
+          // Reading a message: the next or previous one in the list it was opened from.
+          const href = neighbour(rememberedList(), window.location.pathname, shortcut);
+          if (href !== null) {
+            event.preventDefault();
+            router.push(href);
+          }
+          return;
+        }
+        const row = focusedRow();
+        const current = row === null ? -1 : list.indexOf(row);
         const next = nextRow(current, list.length, shortcut);
         if (next < 0) return;
         event.preventDefault();
@@ -77,8 +112,8 @@ export function Shortcuts() {
         return;
       }
       if (shortcut === "o") {
-        const current = document.activeElement as HTMLElement | null;
-        if (current?.hasAttribute("data-row")) {
+        const current = focusedRow();
+        if (current !== null) {
           event.preventDefault();
           current.click();
         }
@@ -97,14 +132,19 @@ export function Shortcuts() {
         if (pressOnChosen(shortcut)) event.preventDefault();
         return;
       }
-      if (press(shortcut)) event.preventDefault();
+      if (press(shortcut)) {
+        event.preventDefault();
+        return;
+      }
+      // With no one else on the message there's no Reply all: a, as in Gmail, replies.
+      if (shortcut === "a" && press("r")) event.preventDefault();
     }
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       clearTimeout(timer);
     };
-  }, []);
+  }, [router]);
 
   return (
     <dialog

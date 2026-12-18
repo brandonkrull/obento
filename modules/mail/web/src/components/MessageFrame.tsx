@@ -20,8 +20,22 @@ export function MessageFrame({ document, title }: { readonly document: string; r
       const root = element?.contentDocument?.documentElement;
       if (root) setHeight(Math.max(80, Math.ceil(root.getBoundingClientRect().height)));
     }
+    // Keys pressed with the message focused (after clicking in it) reach the page's shortcuts too.
+    function forward(event: KeyboardEvent): void {
+      const copy = new KeyboardEvent("keydown", {
+        key: event.key,
+        shiftKey: event.shiftKey,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        cancelable: true,
+      });
+      window.dispatchEvent(copy);
+      if (copy.defaultPrevented) event.preventDefault();
+    }
     function attach(): void {
       measure();
+      element?.contentDocument?.addEventListener("keydown", forward);
       const body = element?.contentDocument?.documentElement;
       if (body && typeof ResizeObserver !== "undefined") {
         observer?.disconnect();
@@ -33,6 +47,7 @@ export function MessageFrame({ document, title }: { readonly document: string; r
     attach();
     return () => {
       element.removeEventListener("load", attach);
+      element.contentDocument?.removeEventListener("keydown", forward);
       observer?.disconnect();
     };
   }, [document]);
