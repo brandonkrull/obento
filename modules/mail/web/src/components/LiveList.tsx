@@ -188,22 +188,22 @@ export function LiveList({ inbox, here, query, showAccount, now, timeZone }: Pro
                   onMouseEnter={() => fetchAhead(href)}
                   onMouseLeave={() => clearTimeout(ahead.current)}
                   data-row
-                  className="relative grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:pr-5"
+                  className="relative grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 py-3 pl-2 pr-4 focus-visible:outline-none sm:grid-cols-[12rem_1fr_auto] sm:py-1.5 sm:pr-5"
                 >
-                  <span className={`truncate ${thread.unread ? "font-semibold text-ink" : "text-ink-soft"}`}>
+                  <span className={`truncate sm:col-start-1 sm:row-start-1 sm:text-sm ${thread.unread ? "font-semibold text-ink" : "text-ink-soft"}`}>
                     {thread.unread ? <span className="sr-only">Unread. </span> : null}
                     {people}
                     {thread.count > 1 ? <span className="ml-1 text-xs font-normal text-ink-soft">{thread.count}</span> : null}
                   </span>
-                  <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft sm:col-start-3 sm:row-start-1">
                     {thread.attachments ? <Paperclip className="size-3.5" aria-label="Has attachments" /> : null}
                     {thread.starred ? <Star className="size-3.5 fill-current text-accent" aria-label="Starred" /> : null}
                     {showAccount ? <span className="hidden max-w-40 truncate sm:inline">{thread.address}</span> : null}
                     <time dateTime={new Date(thread.latest.arrived * 1000).toISOString()}>{listDate(thread.latest.arrived * 1000, now, timeZone)}</time>
                   </span>
-                  <span className="col-span-2 flex min-w-0 items-center gap-1.5 text-sm">
+                  <span className="col-span-2 flex min-w-0 items-center gap-1.5 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1">
                     {labels.map((label) => (
-                      <span key={label} className="shrink-0 rounded-md bg-paper-deep px-1.5 py-0.5 text-xs text-ink-soft">{label}</span>
+                      <span key={label} className="shrink-0 rounded-md bg-paper-deep px-1.5 py-0.5 text-xs text-ink-soft sm:py-0">{label}</span>
                     ))}
                     <span className="truncate">
                       <span className={thread.unread ? "font-semibold text-ink" : "text-ink"}>{thread.latest.subject}</span>
