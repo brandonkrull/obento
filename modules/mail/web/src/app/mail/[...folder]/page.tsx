@@ -20,7 +20,7 @@ function load(folder: string, q: string, page: string) {
     person: credentials.person,
     accounts,
     folders,
-    result: await archive.page(folder, parseSearch(q), Number.parseInt(page, 10) || 1),
+    result: await (await archive()).page(folder, parseSearch(q), Number.parseInt(page, 10) || 1),
     now: Date.now(),
   }));
 }

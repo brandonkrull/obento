@@ -25,6 +25,8 @@ export default async function ConversationPage({ params, searchParams }: Props) 
   const showPictures = pictures === "1";
   const loaded = await forPerson(async ({ credentials, accounts, folders }) => {
     if (!accounts.some((a) => a.folder === account)) return null;
+    // Gmail's labels are asked for alongside the conversation (other accounts have none, which costs nothing).
+    const allLabels = liveLabels(credentials, account).catch((): readonly string[] => []);
     try {
       const answer = await liveThread(credentials, account, thread);
       const messages: ConversationMessage[] = await Promise.all(
@@ -41,7 +43,7 @@ export default async function ConversationPage({ params, searchParams }: Props) 
       );
       // Opening a conversation reads it, as in Gmail.
       if (messages.some((m) => !m.seen)) await liveAct(credentials, account, [thread], "read").catch(() => 0);
-      const labels = answer.kind === "gmail" ? await liveLabels(credentials, account).catch(() => []) : [];
+      const labels = answer.kind === "gmail" ? await allLabels : [];
       return { person: credentials.person, accounts, folders, answer, messages, labels, failed: null };
     } catch (error) {
       if (!(error instanceof LiveUnavailable || error instanceof LiveRefused)) throw error;

@@ -8,10 +8,15 @@ export const EVERYTHING = "Unified/All mail";
 export const DRAFTS = "Drafts";
 const HIDDEN_WHEN_EMPTY = new Set(["\\Inbox", "\\Sent", "\\Junk", "\\Trash"]);
 
+/** Whether the folder is shown only when it holds mail, so it's the only kind worth counting. */
+export function hiddenWhenEmpty(folder: Pick<RawFolder, "path" | "specialUse">): boolean {
+  const special = folder.specialUse ?? (folder.path.toUpperCase() === "INBOX" ? "\\Inbox" : null);
+  return special !== null && HIDDEN_WHEN_EMPTY.has(special);
+}
+
 function hidden(folder: RawFolder): boolean {
   if (!folder.selectable) return true;
-  const special = folder.specialUse ?? (folder.path.toUpperCase() === "INBOX" ? "\\Inbox" : null);
-  return special !== null && HIDDEN_WHEN_EMPTY.has(special) && !folder.messages;
+  return hiddenWhenEmpty(folder) && !folder.messages;
 }
 
 function lastPart(path: string): string {

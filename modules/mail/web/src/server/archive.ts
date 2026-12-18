@@ -8,6 +8,7 @@ import type { Credentials } from "@/mail/session";
 import type { SearchTerm } from "@/mail/search";
 import type { Address, Attachment, MessagePage, MessageSummary, MessageView, RawFolder } from "@/mail/types";
 import { DRAFTS } from "@/mail/folders";
+import { noteIfSlow } from "./slow";
 
 export const PAGE_SIZE = 50;
 const SORT_CACHE_MS = 60_000;
@@ -94,6 +95,7 @@ export class Archive {
 
   /** Signs in as the person; SignInRefused when Dovecot says no, ArchiveUnavailable when it can't be reached. */
   public static async open(host: string, port: number, credentials: Credentials): Promise<Archive> {
+    const started = performance.now();
     const client = new ImapFlow({
       host,
       port,
@@ -112,6 +114,8 @@ export class Archive {
       const refused = (error as { authenticationFailed?: boolean }).authenticationFailed === true;
       if (refused) throw new SignInRefused();
       throw new ArchiveUnavailable(error instanceof Error ? error.message : String(error));
+    } finally {
+      noteIfSlow("archive sign-in", started, { person: credentials.person });
     }
     return new Archive(client, credentials.person);
   }
@@ -124,14 +128,21 @@ export class Archive {
     }
   }
 
-  public async folders(): Promise<RawFolder[]> {
-    const list = await this.client.list({ statusQuery: { messages: true } });
-    return list.map((box) => ({
-      path: box.path,
-      specialUse: box.specialUse ?? null,
-      selectable: !box.flags.has("\\Noselect") && !box.flags.has("\\NonExistent"),
-      messages: box.status?.messages ?? null,
-    }));
+  /** The folders, with messages counted only where counted(folder) says: counting All mail, a virtual folder
+   * over every account, makes Dovecot catch up on each account's newest mail first. */
+  public async folders(counted: (folder: Pick<RawFolder, "path" | "specialUse">) => boolean): Promise<RawFolder[]> {
+    const started = performance.now();
+    const list = await this.client.list();
+    const folders = await Promise.all(
+      list.map(async (box) => {
+        const specialUse = box.specialUse ?? null;
+        const selectable = !box.flags.has("\\Noselect") && !box.flags.has("\\NonExistent");
+        const count = selectable && counted({ path: box.path, specialUse }) ? await this.client.status(box.path, { messages: true }) : null;
+        return { path: box.path, specialUse, selectable, messages: count ? (count.messages ?? null) : null };
+      }),
+    );
+    noteIfSlow("archive folders", started, { person: this.person });
+    return folders;
   }
 
   /** The folder's UIDs matching the terms, newest arrival first. */
@@ -160,6 +171,7 @@ export class Archive {
   }
 
   public async page(folder: string, terms: readonly SearchTerm[], page: number): Promise<MessagePage> {
+    const started = performance.now();
     const lock = await this.lock(folder, true);
     try {
       const uids = await this.sorted(folder, terms);
@@ -177,6 +189,7 @@ export class Archive {
       return { messages, total: uids.length, page: current, pages };
     } finally {
       lock.release();
+      noteIfSlow("archive list", started, { person: this.person, folder, searched: terms.length });
     }
   }
 
@@ -225,6 +238,7 @@ export class Archive {
 
   /** The whole message, read (and marked read: the archive's own flag, Gmail's stays as it was). */
   public async message(folder: string, uid: number): Promise<MessageView> {
+    const started = performance.now();
     const lock = await this.lock(folder, false);
     try {
       const { raw, flags, arrived } = await this.source(uid);
@@ -232,6 +246,7 @@ export class Archive {
       return await parse(raw, folder, uid, flags.has("\\Flagged"), arrived);
     } finally {
       lock.release();
+      noteIfSlow("archive message", started, { person: this.person, folder });
     }
   }
 

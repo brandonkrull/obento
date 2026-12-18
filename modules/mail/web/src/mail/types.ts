@@ -19,6 +19,7 @@ export interface RawFolder {
   readonly path: string;
   readonly specialUse: string | null;
   readonly selectable: boolean;
+  /** How many messages it holds, counted only for folders that hide when empty (null for the others). */
   readonly messages: number | null;
 }
 

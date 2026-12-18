@@ -39,6 +39,8 @@ import re
 import sys
 import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -54,7 +56,14 @@ SNIPPET_BYTES = 6000
 MAX_THREAD_MESSAGES = 30
 MAX_BODY = 1 << 16
 IDLE_CLOSE = 600
+# A connection unused this long is checked with a quick NOOP before use: a home router may have dropped it
+# without either side noticing, and a command on it would otherwise wait the whole TIMEOUT.
+IDLE_CHECK = 60
+CHECK_TIMEOUT = 8
 PERSON_CHECK_TTL = 300
+LABELS_TTL = 120
+SUMMARY_CACHE = 2000
+SLOW_REQUEST = 1.5
 TIMEOUT = 30
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 ACTIONS = {"archive", "inbox", "trash", "spam", "read", "unread", "star", "unstar", "label", "unlabel"}
@@ -391,15 +400,22 @@ def check_person(person, password):
 # ------------------------------------------------------------------------------------------- providers
 
 class Remote:
-    """One live IMAP connection to an account's provider, kept open between requests and used one at a time."""
+    """One live IMAP connection to an account's provider, kept open between requests and used one at a time.
+    Each account has two (lanes): one for its inbox list and one for reading and changes, so Gmail doesn't
+    switch between Inbox and All Mail (slow on a big account) every time someone opens a conversation and
+    goes back."""
 
     def __init__(self, account):
         self.account = account
         self.lock = threading.Lock()
         self.conn = None
         self.selected = None
+        self.uidvalidity = None
         self.used = 0.0
         self.special = {}
+        # What a message says doesn't change, so its summary is fetched once; flags and labels every time.
+        self.summaries_seen = OrderedDict()
+        self.labels_seen = (0.0, None)
 
     # Connection --------------------------------------------------------------------------------
 
@@ -439,11 +455,32 @@ class Remote:
                 pass
         self.conn, self.selected = None, None
 
+    def alive(self):
+        """False when a connection that sat unused doesn't answer a NOOP quickly (and closes it)."""
+        if time.monotonic() - self.used < IDLE_CHECK:
+            return True
+        try:
+            self.conn.sock.settimeout(CHECK_TIMEOUT)
+            typ, _ = self.conn.noop()
+            self.conn.sock.settimeout(TIMEOUT)
+            if typ == "OK":
+                return True
+        except (imaplib.IMAP4.error, OSError):
+            pass
+        try:
+            self.conn.shutdown()               # no LOGOUT: it would wait on the dead connection too
+        except OSError:
+            pass
+        self.conn, self.selected = None, None
+        return False
+
     def run(self, fn, write=False):
         """Runs fn with the connection open. A dropped connection is reopened once, for reading only: a change
         is never sent twice."""
         with self.lock:
             for attempt in (1, 2):
+                if self.conn is not None and not self.alive():
+                    log(person=self.account.person, account=self.account.folder, reconnect="idle connection dropped")
                 if self.conn is None:
                     self.connect()
                 try:
@@ -471,6 +508,8 @@ class Remote:
             self.selected = None
             raise Refused(409, f"The provider has no folder {mutf7_decode(folder)}.")
         self.selected = (folder, readonly)
+        _, validity = self.conn.response("UIDVALIDITY")
+        self.uidvalidity = (folder, as_text(validity[0]) if validity and validity[0] else None)
 
     def find_special(self):
         """The provider's All Mail, Trash, Spam and Archive folders, by their special-use flags (or usual names)."""
@@ -504,6 +543,7 @@ class Remote:
     def inbox(self, query, limit):
         """The newest `limit` inbox messages (newest first), the inbox's size and how many are unread."""
         def work():
+            self.selected = None               # selected afresh, so mail archived meanwhile has left it
             self.select("INBOX")
             if query and self.account.gmail:
                 uids = self.search("X-GM-RAW", imap_quote(query))
@@ -518,31 +558,55 @@ class Remote:
         return self.run(work)
 
     def summaries(self, uids):
+        """The messages' summaries, newest first. Headers and previews come from the provider only for messages
+        not seen before (per folder and UIDVALIDITY); flags and labels always do."""
         if not uids:
             return []
-        wanted = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.%d>%s)" % (
-            SNIPPET_BYTES, " X-GM-THRID X-GM-MSGID X-GM-LABELS" if self.account.gmail else "")
-        data = self.uid("FETCH", ",".join(map(str, uids)), wanted)
+        gmail = " X-GM-LABELS" if self.account.gmail else ""
+        cache = self.uidvalidity if self.uidvalidity and self.uidvalidity[1] else None
+        known = {u: self.summaries_seen[(cache, u)] for u in uids if cache and (cache, u) in self.summaries_seen}
+        new = [u for u in uids if u not in known]
         found = []
-        for f in fetch_items(data):
-            uid = int(as_text(f.get("UID") or 0))
-            header = item(f, "BODY[HEADER]") or b""
-            text = item(f, "BODY[TEXT]") or b""
-            fields = header_fields(header if isinstance(header, bytes) else b"")
-            flags = as_list(f.get("FLAGS"))
-            found.append({
-                **fields,
-                "id": as_text(f.get("X-GM-MSGID")) if self.account.gmail else str(uid),
-                "thread": as_text(f.get("X-GM-THRID")) if self.account.gmail else str(uid),
-                "arrived": arrival(f.get("INTERNALDATE")),
-                "seen": "\\Seen" in flags,
-                "flagged": "\\Flagged" in flags,
-                "labels": [mutf7_decode(l) for l in as_list(f.get("X-GM-LABELS"))],
-                "preview": snippet(header if isinstance(header, bytes) else b"",
-                                   text if isinstance(text, bytes) else b""),
-            })
+        if new:
+            wanted = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.%d>%s)" % (
+                SNIPPET_BYTES, " X-GM-THRID X-GM-MSGID" + gmail if self.account.gmail else "")
+            for f in fetch_items(self.uid("FETCH", ",".join(map(str, new)), wanted)):
+                uid = int(as_text(f.get("UID") or 0))
+                header = item(f, "BODY[HEADER]") or b""
+                text = item(f, "BODY[TEXT]") or b""
+                content = {
+                    **header_fields(header if isinstance(header, bytes) else b""),
+                    "id": as_text(f.get("X-GM-MSGID")) if self.account.gmail else str(uid),
+                    "thread": as_text(f.get("X-GM-THRID")) if self.account.gmail else str(uid),
+                    "arrived": arrival(f.get("INTERNALDATE")),
+                    "preview": snippet(header if isinstance(header, bytes) else b"",
+                                       text if isinstance(text, bytes) else b""),
+                }
+                if cache:
+                    self.remember((cache, uid), content)
+                found.append({**content, **self.state(f)})
+        if known:
+            for f in fetch_items(self.uid("FETCH", ",".join(map(str, known)), "(UID FLAGS%s)" % gmail)):
+                uid = int(as_text(f.get("UID") or 0))
+                if uid in known:
+                    found.append({**known[uid], **self.state(f)})
         found.sort(key=lambda m: m["arrived"], reverse=True)
         return found
+
+    def remember(self, key, content):
+        self.summaries_seen[key] = content
+        while len(self.summaries_seen) > SUMMARY_CACHE:
+            self.summaries_seen.popitem(last=False)
+
+    @staticmethod
+    def state(f):
+        """What can change about a message: read, starred, its labels."""
+        flags = as_list(f.get("FLAGS"))
+        return {
+            "seen": "\\Seen" in flags,
+            "flagged": "\\Flagged" in flags,
+            "labels": [mutf7_decode(l) for l in as_list(f.get("X-GM-LABELS"))],
+        }
 
     # Reading -------------------------------------------------------------------------------------
 
@@ -614,12 +678,17 @@ class Remote:
         """Gmail's own labels (not its system folders), as people named them."""
         if not self.account.gmail:
             return []
+        at, labels = self.labels_seen
+        if labels is not None and time.monotonic() - at < LABELS_TTL:
+            return labels
 
         def work():
             typ, data = self.conn.list()
             return sorted(mutf7_decode(name) for flags, name in parse_list(data if typ == "OK" else [])
                           if not name.startswith("[Gmail]") and name != "INBOX" and "\\noselect" not in flags)
-        return self.run(work)
+        labels = self.run(work)
+        self.labels_seen = (time.monotonic(), labels)
+        return labels
 
     # Changes -------------------------------------------------------------------------------------
 
@@ -685,8 +754,9 @@ _remotes = {}
 _remotes_lock = threading.Lock()
 
 
-def remote(account):
-    key = (account.person, account.folder)
+def remote(account, lane="mail"):
+    """The account's connection for its inbox list (lane "inbox") or for reading and changes ("mail")."""
+    key = (account.person, account.folder, lane)
     with _remotes_lock:
         found = _remotes.get(key)
         # A changed password in mail-accounts starts over with a fresh connection.
@@ -771,13 +841,22 @@ def merged_inbox(person, folder, query, page):
     page = max(1, min(int(page or 1), MAX_PAGES))
     chosen = accounts_of(person) if folder == "*" else [account_of(person, folder)]
     limit = page * PAGE_SIZE + PAGE_SIZE // 2
-    threads, total, unread, problems = {}, 0, 0, []
-    for account in chosen:
+
+    def one(account):
         try:
-            messages, count, unseen = remote(account).inbox(query, limit)
+            return remote(account, "inbox").inbox(query, limit)
         except Unreachable as e:
-            problems.append({"account": account.folder, "address": account.address, "problem": str(e)})
+            return e
+
+    # The accounts are asked at the same time, so the slowest one decides how long the list takes.
+    with ThreadPoolExecutor(max_workers=max(1, len(chosen))) as pool:
+        answers = list(pool.map(one, chosen))
+    threads, total, unread, problems = {}, 0, 0, []
+    for account, answered in zip(chosen, answers):
+        if isinstance(answered, Unreachable):
+            problems.append({"account": account.folder, "address": account.address, "problem": str(answered)})
             continue
+        messages, count, unseen = answered
         total += count
         unread += unseen
         for m in messages:
@@ -820,7 +899,7 @@ def answer(person, method, path, query, body):
         account = account_of(person, query.get("account", ""))
         return {"account": account.folder, "message": remote(account).message(query.get("id", ""))}
     if method == "GET" and path == "/labels":
-        return {"labels": remote(account_of(person, query.get("account", ""))).labels()}
+        return {"labels": remote(account_of(person, query.get("account", "")), "inbox").labels()}
     if method == "POST" and path == "/act":
         account = account_of(person, str(body.get("account", "")))
         action = str(body.get("action", ""))
@@ -828,6 +907,8 @@ def answer(person, method, path, query, body):
         if action not in ACTIONS or not ids:
             raise Refused(400, "Say what to do, and to which messages.")
         changed = remote(account).act(ids, action, str(body.get("label", "")), keep_in_archive)
+        if action in ("label", "unlabel"):
+            remote(account, "inbox").labels_seen = (0.0, None)
         log(person=person, account=account.folder, action=action, messages=changed)
         return {"changed": changed}
     raise Refused(404, "not found")
@@ -875,12 +956,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": "not JSON"})
             if not isinstance(body, dict):
                 return self.reply(400, {"error": "not an object"})
+        started = time.monotonic()
         try:
             person = self.caller()
             if person is None:
                 return self.reply(401, {"error": "Sign in with the archive's name and password."})
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
-            return self.reply(200, answer(person, method, url.path, query, body))
+            result = answer(person, method, url.path, query, body)
+            took = time.monotonic() - started
+            if took > SLOW_REQUEST:
+                log(person=person, slow=url.path, account=query.get("account", body.get("account", "")), seconds=f"{took:.1f}")
+            return self.reply(200, result)
         except Refused as e:
             return self.reply(e.status, {"error": str(e)})
         except Unreachable as e:

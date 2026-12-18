@@ -1089,6 +1089,13 @@ Trash and Spam must show in IMAP (Gmail settings, **Labels**, on by default); if
 refused rather than guessed at. When an account's app password stops working, its inbox says it can't be
 reached and the rest carry on (see "When an alert says an account isn't syncing" below).
 
+**When the mail app feels slow**: both parts log a line for anything that kept a page waiting more than a
+second or so, saying what it was waiting on: `sudo docker logs webmail 2>&1 | grep slow` (the archive's sign-in,
+folders, a list or a message; or mail-live) and `sudo docker logs mail-live 2>&1 | grep -E 'slow|reconnect'`
+(Gmail itself; `reconnect` means a connection left idle had been dropped and was replaced). mail-live keeps two
+connections per account (one for the inbox list, one for reading and changes) and fetches each inbox message's
+headers and preview once; the mail app asks the archive for its folders every few minutes, not on every page.
+
 **Search** uses Dovecot's full-text index, built as mail arrives. Dovecot skips batches of more than 999
 messages (a Takeout import, a first sync), so after every sync the account is queued for its indexer, which
 fills in what's missing in the background; `sudo obento setup mail` queues every account. Until it catches

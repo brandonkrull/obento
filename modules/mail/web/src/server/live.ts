@@ -6,6 +6,7 @@ import type { Credentials } from "@/mail/session";
 import type { LiveAction, LiveInbox, LiveRawMessage } from "@/mail/types";
 import { NotFound, SignInRefused } from "./archive";
 import { mailEnv } from "./mail";
+import { noteIfSlow } from "./slow";
 
 /** mail-live said no, with a reason for the person (no such folder, no Archive folder on this account…). */
 export class LiveRefused extends Error {}
@@ -20,6 +21,7 @@ async function ask<T>(credentials: Credentials, path: string, body?: unknown): P
   const base = mailEnv().liveUrl;
   if (base === undefined) throw new LiveUnavailable("live mail isn't set up");
   const auth = Buffer.from(`${credentials.person}:${credentials.password}`).toString("base64");
+  const started = performance.now();
   let response: Response;
   try {
     response = await fetch(`${base}${path}`, {
@@ -33,6 +35,7 @@ async function ask<T>(credentials: Credentials, path: string, body?: unknown): P
     throw new LiveUnavailable(error instanceof Error ? error.message : String(error));
   }
   const answer = (await response.json().catch(() => ({}))) as T & { error?: string };
+  noteIfSlow("mail-live", started, { person: credentials.person, asked: path.replace(/\?.*$/, "") });
   if (response.ok) return answer;
   const reason = answer.error ?? `mail-live answered ${response.status}`;
   if (response.status === 401) throw new SignInRefused();

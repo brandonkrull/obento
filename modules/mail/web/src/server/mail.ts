@@ -2,12 +2,13 @@
 // the archive and mail-send. Pages, actions and routes use these; nothing else constructs them.
 
 import { readFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { accountsOf } from "@/mail/accounts";
+import { hiddenWhenEmpty } from "@/mail/folders";
 import { needsRenewal, openSession, sealSession, SESSION_DAYS, type Credentials } from "@/mail/session";
-import type { Account } from "@/mail/types";
+import type { Account, RawFolder } from "@/mail/types";
 import { Archive } from "./archive";
 import { readEnv, type MailEnv } from "./env";
 
@@ -16,13 +17,19 @@ const COOKIE = "obento_mail";
 interface Shared {
   env: MailEnv;
   key: Buffer | null;
+  /** Each person's folders, by a digest of their name and password (only after the archive let them in). */
+  folders: Map<string, { readonly at: number; readonly folders: readonly RawFolder[] }>;
 }
+
+// Folders come and go only when install.sh adds an account, so the list is asked for once in a while, not on
+// every page.
+const FOLDERS_MS = 5 * 60_000;
 
 const KEY = Symbol.for("obento.mail");
 const shared = globalThis as typeof globalThis & { [KEY]?: Shared };
 
 function current(): Shared {
-  shared[KEY] ??= { env: readEnv(), key: null };
+  shared[KEY] ??= { env: readEnv(), key: null, folders: new Map() };
   return shared[KEY];
 }
 
@@ -101,4 +108,33 @@ export async function withArchive<T>(credentials: Credentials, fn: (archive: Arc
   } finally {
     await archive.close();
   }
+}
+
+/** Runs fn with a way to open the archive, which opens it on first use only and closes it afterwards. */
+export async function withArchiveWhenNeeded<T>(credentials: Credentials, fn: (archive: () => Promise<Archive>) => Promise<T>): Promise<T> {
+  const { imapHost, imapPort } = current().env;
+  let opened: Promise<Archive> | null = null;
+  const open = () => (opened ??= Archive.open(imapHost, imapPort, credentials));
+  try {
+    return await fn(open);
+  } finally {
+    const archive = await (opened as Promise<Archive> | null)?.catch(() => null);
+    await archive?.close();
+  }
+}
+
+function digest(credentials: Credentials): string {
+  return createHash("sha256").update(`${credentials.person}\0${credentials.password}`).digest("hex");
+}
+
+/** The person's folders, from the archive at most every few minutes. */
+export async function foldersFor(credentials: Credentials, archive: () => Promise<Archive>): Promise<readonly RawFolder[]> {
+  const cache = current().folders;
+  const key = digest(credentials);
+  const known = cache.get(key);
+  if (known !== undefined && Date.now() - known.at < FOLDERS_MS) return known.folders;
+  const folders = await (await archive()).folders(hiddenWhenEmpty);
+  for (const [stale, entry] of cache) if (Date.now() - entry.at >= FOLDERS_MS) cache.delete(stale);
+  cache.set(key, { at: Date.now(), folders });
+  return folders;
 }

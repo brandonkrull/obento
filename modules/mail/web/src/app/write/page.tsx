@@ -37,7 +37,7 @@ function heading(mode: ReplyMode): string {
 }
 
 /** What the form starts with: a draft being finished, a reply or forward, or a new message. */
-async function startFor(query: Query, credentials: Credentials, accounts: readonly Account[], archive: Archive): Promise<ComposeStart> {
+async function startFor(query: Query, credentials: Credentials, accounts: readonly Account[], archive: () => Promise<Archive>): Promise<ComposeStart> {
   const addresses = sendingAddresses(accounts);
   const blank: ComposeStart = {
     addresses,
@@ -60,7 +60,7 @@ async function startFor(query: Query, credentials: Credentials, accounts: readon
 
   const draftUid = Number(query.draft);
   if (Number.isSafeInteger(draftUid) && draftUid > 0) {
-    const draft = await archive.message(DRAFTS, draftUid);
+    const draft = await (await archive()).message(DRAFTS, draftUid);
     return {
       ...blank,
       from: draft.from?.address ?? blank.from,
@@ -96,7 +96,7 @@ async function startFor(query: Query, credentials: Credentials, accounts: readon
 
   const uid = Number(query.uid);
   if (query.folder && Number.isSafeInteger(uid) && uid > 0 && MODES.has(mode)) {
-    const original = await archive.message(query.folder, uid);
+    const original = await (await archive()).message(query.folder, uid);
     const draft = startReply(original, mode, accounts);
     return {
       ...blank,

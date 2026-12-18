@@ -84,6 +84,9 @@ class FakeGmail:
         self.messages = []
         self.lock = threading.Lock()
         self.logins = 0
+        self.commands = []                     # every command line received, for tests that count them
+        self.sessions = []
+        self.muted = set()                     # sessions that hear commands but never answer (a dropped line)
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -106,6 +109,11 @@ class FakeGmail:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return self
 
+    def drop_lines(self):
+        """The open connections go quiet, as when a router forgets them: commands get no answer."""
+        with self.lock:
+            self.muted.update(id(s) for s in self.sessions)
+
     def stop(self):
         self.server.shutdown()
         self.server.server_close()
@@ -115,6 +123,8 @@ class Session:
     def __init__(self, fake, rfile, wfile):
         self.fake, self.rfile, self.wfile = fake, rfile, wfile
         self.selected, self.readonly, self.authed = None, True, False
+        with fake.lock:
+            fake.sessions.append(self)
 
     def send(self, data):
         self.wfile.write(data if isinstance(data, bytes) else data.encode())
@@ -134,6 +144,9 @@ class Session:
                 body = self.rfile.read(int(literal.group(1)))
                 rest = self.rfile.readline().decode().rstrip("\r\n")
                 text = text[: literal.start()] + "\x00LITERAL\x00" + rest
+            if id(self) in self.fake.muted:
+                continue
+            self.fake.commands.append(text)
             tag, _, rest = text.partition(" ")
             command, _, args = rest.partition(" ")
             try:
