@@ -128,11 +128,10 @@ smtp_route() {
 #   transport     address -> next hop       (Postfix; root only)
 #   sasl_passwd   address -> login:password (Postfix; root only)
 #   sender_login  address -> person         (Postfix: who may send as which address)
-#   virtuser      address person            (the webmail: a new person's identities)
 #   accounts      person folder address yes|no  (Chat: which folder is which address, and whether it can send)
 write_send_maps() {
   local dir="$1" i route
-  : > "$dir/transport"; : > "$dir/sasl_passwd"; : > "$dir/sender_login"; : > "$dir/virtuser"; : > "$dir/accounts"
+  : > "$dir/transport"; : > "$dir/sasl_passwd"; : > "$dir/sender_login"; : > "$dir/accounts"
   for i in "${!ACCOUNT_PERSON[@]}"; do
     route="$(smtp_route "$i")"
     printf '%s %s %s %s\n' "${ACCOUNT_PERSON[$i]}" "${ACCOUNT_FOLDER[$i]}" "${ACCOUNT_ADDRESS[$i]}" \
@@ -141,7 +140,6 @@ write_send_maps() {
     printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "$route" >> "$dir/transport"
     printf '%s %s:%s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PASSWORD[$i]}" >> "$dir/sasl_passwd"
     printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PERSON[$i]}" >> "$dir/sender_login"
-    printf '%s %s\n' "${ACCOUNT_ADDRESS[$i]}" "${ACCOUNT_PERSON[$i]}" >> "$dir/virtuser"
   done
 }
 

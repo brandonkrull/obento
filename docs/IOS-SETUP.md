@@ -98,7 +98,9 @@ mail. Keep using your email as usual for everything else.
    (for example `alex`). Leave the outgoing password empty: the archive doesn't send.
 4. **Save**, then turn off **Notes** for that account if it offers it. Each email account is a folder.
 
-Messages there can be read and flagged but not deleted or moved.
+Messages there can be read and flagged but not deleted or moved. To write or answer mail from your own
+accounts, open `https://mail.<your domain>` in Safari and sign in with the same name and password; **Share →
+Add to Home Screen** keeps it one tap away.
 
 ### ntfy (server alerts, for whoever looks after the server)
 

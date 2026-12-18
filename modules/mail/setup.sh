@@ -128,13 +128,6 @@ for i in "${!ACCOUNT_PERSON[@]}"; do
     >/dev/null 2>&1 || true
 done
 
-# Webmail identities: each address from mail-accounts for people who already use Roundcube (it makes them
-# itself only at someone's first sign-in). Needs the webmail running with the address list (install.sh).
-if docker ps --format '{{.Names}}' | grep -qx roundcube \
-   && docker exec roundcube test -r /var/roundcube/obento/virtuser -a -f /var/roundcube/db/sqlite.db; then
-  docker exec -i -u www-data roundcube php < "$(dirname "$0")/webmail-identities.php" | while read -r line; do log "$line"; done
-fi
-
 # 'obento mail add' carries on with the import and the first sync itself.
 [[ -n "${MAIL_SETUP_QUIET:-}" ]] \
   || log "Done. Next: import each account's Takeout (mail-import.py), then the first sync (RUNBOOK \"Mail archive\")."

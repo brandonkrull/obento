@@ -122,11 +122,11 @@
   check: http://127.0.0.1:6767
 - name: Mail archive
   host: "mail"
-  app: Roundcube
+  app: obento mail
   about: Every email, kept and searchable
   icon: mail
   area: family
-  check: http://127.0.0.1:8090
+  check: http://127.0.0.1:8090/signin
 - name: Notes
   host: "notes"
   app: nori

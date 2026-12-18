@@ -108,7 +108,7 @@ Without `APPS_DOMAIN`, `install.sh` publishes apps through `tailscale serve`
 (`tamago.<tailnet>.ts.net` on 443/8443/8920/9200). With it (the author's setup), Traefik answers
 `photos.` / `passwords.` / `files.` / `media.` / `adblock.` / `drives.` `<APPS_DOMAIN>` and the portal at
 `<APPS_DOMAIN>`, and Tailscale serves nothing. With the `downloads` module too: `requests.` (Seerr), `tv.`
-(Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (Roundcube, and IMAP on 993). With `chat`: `chat.` (Open WebUI). With `kids`: `kids.` (the kids' page, with Pip's shell at `kids.<APPS_DOMAIN>/pip/` and Gametime at `/gametime/`).
+(Sonarr), `movies.` (Radarr), `downloads.` (SABnzbd), `indexers.` (Prowlarr), `subtitles.` (Bazarr). With `mail`: `mail.` (the mail app, and IMAP on 993). With `chat`: `chat.` (Open WebUI). With `kids`: `kids.` (the kids' page, with Pip's shell at `kids.<APPS_DOMAIN>/pip/` and Gametime at `/gametime/`).
 With `share`: Tailscale Funnel publishes `https://<ts.net name>:10000` (the share-links page only) on the internet;
 it's the only thing obento ever puts on the internet, and only when the owner turns the module on.
 
@@ -133,7 +133,7 @@ it's the only thing obento ever puts on the internet, and only when the owner tu
 | 7878 | Radarr (127.0.0.1 only) |
 | 8080 | Scrutiny |
 | 8085 | SABnzbd (127.0.0.1 only; 8080 inside its container) |
-| 8090 | Roundcube, the mail archive's webmail (127.0.0.1 only) |
+| 8090 | The mail app (`modules/mail/web`), the mail archive's webmail (127.0.0.1 only) |
 | 8096 | Jellyfin |
 | 8222 | Vaultwarden |
 | 8989 | Sonarr (127.0.0.1 only) |
