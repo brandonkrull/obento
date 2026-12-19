@@ -1475,7 +1475,11 @@ voice notes, the large model), what it does for the family and whether it answer
    person at a time: `sudo obento setup chat --mail alex` makes a token for alex alone and shows what to paste
    into Open WebUI (a connection named "Alex's mail" and a private model with it, shared with alex only).
    Chat reads the archive through a login that can only look and read: it can't change, flag or delete
-   anything, or even mark a message read. Answers link to the message in the mail app. To write, it prepares
+   anything, or even mark a message read. Answers link to the message in the mail app. It reads attachments
+   too: documents and PDFs by their own text, and scanned pages and photos with the notes' vision model
+   (`NOTES_OCR_URL`, else the model server's; the first five pages, a few minutes the first time, so Chat may
+   say it's still reading and ask again). What it read is kept in `$SSD_DATA/mail/search-cache` for 60 days so
+   each file is read once; that folder holds the text of attachments Chat was asked about. To write, it prepares
    the whole email, shows it, and sends it only after alex says yes, from alex's own accounts ("Writing mail"
    above); it can't tell alex's yes from its own mistake, so read before saying yes. `--read-only` makes a
    token that can't write. Anyone who can use that connection or model can read alex's mail and send as alex,

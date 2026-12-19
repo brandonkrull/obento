@@ -30,9 +30,17 @@ done
 
 # Chat's mail search (mail-search in compose.yml): its program, restarted when it changes, and its settings,
 # readable by its user (10002) only. 'sudo obento setup chat --mail <person>' fills in the login and tokens.
+# Attachments it has read are kept in search-cache (its user's only), so each is read once.
 install -d -m 755 "$SSD_DATA/mail/search-app"
-if ! cmp -s "$MODULE_DIR/mail-search.py" "$SSD_DATA/mail/search-app/mail-search.py"; then
-  install -m 644 "$MODULE_DIR/mail-search.py" "$SSD_DATA/mail/search-app/mail-search.py"
+install -d -m 700 -o 10002 -g 10002 "$SSD_DATA/mail/search-cache"
+search_changed=0
+for f in mail-search.py ocria-prompt.txt; do
+  if ! cmp -s "$MODULE_DIR/$f" "$SSD_DATA/mail/search-app/$f"; then
+    install -m 644 "$MODULE_DIR/$f" "$SSD_DATA/mail/search-app/$f"
+    search_changed=1
+  fi
+done
+if (( search_changed )); then
   if docker ps --format '{{.Names}}' | grep -qx mail-search; then
     docker restart mail-search >/dev/null
     log "Restarted mail-search (program changed)"

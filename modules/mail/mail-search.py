@@ -20,7 +20,15 @@ Python's standard library only. Settings (from compose.yml):
   MAIL_SEARCH_IMAP    Dovecot's IMAP address inside Docker's network, host:port
   MAIL_WEB_URL        the mail app's address, for links to each message (written by install.sh)
   MAIL_SEND_SMTP      mail-send's submission address inside Docker's network, host:port
+  MAIL_SEARCH_OCR_URL an Ollama server with a vision model that reads scans and photos (the notes module's,
+                      NOTES_OCR_URL or the model server); without it, only files with their own text are read
+  MAIL_SEARCH_OCR_MODEL  that model (default llamaindex/ocria-1, read with its own prompt, ocria-prompt.txt)
+  MAIL_SEARCH_CACHE   a writable folder for attachments' text, so each is read (and OCR'd) once
+
+Attachments are read with Poppler's pdftotext and pdftoppm (the image's only additions to Python), run as
+separate programs with a time limit.
 """
+import base64
 import email
 import email.policy
 import hashlib
@@ -31,9 +39,14 @@ import json
 import os
 import re
 import secrets
+import shutil
 import smtplib
 import socket
+import subprocess
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 import threading
 import time
 from datetime import date, datetime, timezone
@@ -53,6 +66,19 @@ MAX_RECIPIENTS = 20
 SEARCH_DEADLINE = int(os.environ.get("MAIL_SEARCH_DEADLINE", "25"))
 MAX_BODY = 1 << 20
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+OCR_URL = re.sub(r"/v1/?$", "", os.environ.get("MAIL_SEARCH_OCR_URL", "").rstrip("/"))
+OCR_MODEL = os.environ.get("MAIL_SEARCH_OCR_MODEL") or "llamaindex/ocria-1"
+CACHE = os.environ.get("MAIL_SEARCH_CACHE", "/cache")
+# Scans are read a page at a time by the vision model, which takes a minute or more a page on a GPU: only the
+# first few pages, in the background, and a call waits this long before saying it's still reading.
+OCR_PAGES = 5
+OCR_WAIT = int(os.environ.get("MAIL_SEARCH_OCR_WAIT", "50"))
+OCR_TIMEOUT = 15 * 60
+PDF_PAGES = 60
+# A PDF with less text than this a page is a scan (or mostly pictures) and is read with OCR instead.
+TEXT_PER_PAGE = 80
+CACHE_DAYS = 60
+MAX_ATTACHMENT = 40 << 20
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -261,18 +287,44 @@ class TextOfHtml(html.parser.HTMLParser):
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def attachment_parts(msg):
+    """The message's attachments, numbered as the mail app numbers them (its /attachment links): every part
+    that isn't the message's own text, in order, pictures the HTML shows included. Each is (number, part,
+    shown): shown is False for those pictures, which aren't worth listing."""
+    found = []
+
+    def visit(part, related):
+        if part.get_content_type() == "message/rfc822":
+            found.append((len(found), part, True))
+        elif part.is_multipart():
+            for child in part.iter_parts():
+                visit(child, part.get_content_subtype() == "related")
+        elif part.get_content_disposition() == "attachment" or part.get_content_type() not in ("text/plain", "text/html"):
+            found.append((len(found), part, not (related and part["Content-ID"])))
+
+    visit(msg, False)
+    return found
+
+
+def attachment_name(part, number):
+    return header_text(part.get_filename()) or f"attachment-{number + 1}"
+
+
+def part_bytes(part):
+    if part.get_content_type() == "message/rfc822":
+        inner = part.get_payload()
+        return (inner[0] if isinstance(inner, list) and inner else part).as_bytes()
+    return part.get_payload(decode=True) or b""
+
+
 def body_text(msg):
     """The message's readable text (plain text preferred, HTML turned into text) and its attachments."""
-    plain, rich, attachments = [], [], []
+    plain, rich = [], []
+    numbered = {id(part) for _, part, _ in attachment_parts(msg)}
     for part in msg.walk():
-        if part.is_multipart():
+        if part.is_multipart() or id(part) in numbered:
             continue
         kind = part.get_content_type()
-        filename = part.get_filename()
-        if filename or part.get_content_disposition() == "attachment":
-            size = len(part.get_payload(decode=True) or b"")
-            attachments.append(f"{header_text(filename) or '(no name)'} ({kind}, {max(1, size // 1024)} KB)")
-            continue
         try:
             content = part.get_content()
         except (LookupError, ValueError, AssertionError):
@@ -286,7 +338,199 @@ def body_text(msg):
             parser.feed(content)
             rich.append(parser.text())
     text = "\n\n".join(plain) if any(p.strip() for p in plain) else "\n\n".join(rich)
+    attachments = [f"[{number}] {attachment_name(part, number)} ({part.get_content_type()}, "
+                   f"{max(1, len(part_bytes(part)) // 1024)} KB)"
+                   for number, part, shown in attachment_parts(msg) if shown]
     return text.strip(), attachments
+
+
+# ------------------------------------------------------------------------------------------- attachments
+# An attachment's text: its own (text files, HTML, PDFs with text), else what the vision model reads in it
+# (scanned PDFs, photos). Kept in the cache by the file's hash, so asking again is instant and the model reads
+# each file once; nothing else is kept.
+
+def ocr_prompt():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocria-prompt.txt")) as f:
+            return f.read()
+    except OSError:
+        return "Transcribe this page in markdown, as accurately as possible. Do not describe or summarize."
+
+
+def cached(key):
+    try:
+        with open(os.path.join(CACHE, key + ".txt"), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def keep(key, text):
+    try:
+        os.makedirs(CACHE, mode=0o700, exist_ok=True)
+        path = os.path.join(CACHE, key + ".txt")
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(path + ".part", 0o600)
+        os.replace(path + ".part", path)
+    except OSError as e:
+        log(problem="cache", error=json.dumps(str(e)[:80]))
+
+
+def forget_old():
+    """Text read more than CACHE_DAYS ago goes (the file is read again if it's asked for)."""
+    cutoff = time.time() - CACHE_DAYS * 86400
+    try:
+        for name in os.listdir(CACHE):
+            path = os.path.join(CACHE, name)
+            if os.path.getmtime(path) < cutoff:
+                shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.remove(path)
+    except OSError:
+        pass
+
+
+def run(args, data=None, timeout=60):
+    """A Poppler program's output, or None when it fails or isn't there."""
+    try:
+        done = subprocess.run(args, input=data, capture_output=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def pdf_text(content):
+    """(text, pages read, pages in all) from the PDF's own text, or None without pdftotext."""
+    out = run(["pdftotext", "-l", str(PDF_PAGES), "-enc", "UTF-8", "-", "-"], content)
+    if out is None:
+        return None
+    text = out.decode("utf-8", errors="replace")
+    pages = max(1, text.count("\f"))
+    info = run(["pdfinfo", "-"], content, timeout=20) or b""
+    total = int(m.group(1)) if (m := re.search(rb"^Pages:\s+(\d+)", info, re.M)) else pages
+    return text.replace("\f", "\n\n").strip(), min(pages, total), total
+
+
+def ocr_page(image):
+    """The text the vision model reads on one page (a PNG or JPEG)."""
+    body = json.dumps({
+        "model": OCR_MODEL, "stream": False, "think": False, "keep_alive": "5m",
+        "messages": [{"role": "system", "content": ocr_prompt()},
+                     {"role": "user", "content": "", "images": [base64.b64encode(image).decode()]}],
+        "options": {"temperature": 0, "num_ctx": 32768, "num_predict": 24576},
+    }).encode()
+    request = urllib.request.Request(f"{OCR_URL}/api/chat", data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=OCR_TIMEOUT) as response:
+        text = (json.load(response).get("message") or {}).get("content", "").strip()
+    # It sometimes wraps the page in a ```markdown fence.
+    return re.sub(r"^```(?:markdown)?\s*\n(.*?)\n?```$", r"\1", text, flags=re.S).strip()
+
+
+def ocr_images(kind, content, work):
+    """The pages to read: a photo as it is, or a PDF's first OCR_PAGES pages as pictures."""
+    if kind != "application/pdf":
+        return [content]
+    source = os.path.join(work, "file.pdf")
+    with open(source, "wb") as f:
+        f.write(content)
+    if run(["pdftoppm", "-r", "150", "-png", "-l", str(OCR_PAGES), source, os.path.join(work, "page")], timeout=180) is None:
+        raise OSError("couldn't turn the PDF's pages into pictures")
+    pages = sorted(n for n in os.listdir(work) if n.startswith("page") and n.endswith(".png"))
+    images = []
+    for name in pages:
+        with open(os.path.join(work, name), "rb") as f:
+            images.append(f.read())
+    return images
+
+
+_reading = {}
+_reading_lock = threading.Lock()
+_one_at_a_time = threading.Lock()   # the model reads one page at a time anyway
+
+
+def read_with_ocr(key, kind, content, total):
+    """Starts reading the file with the vision model (once, in the background) and waits up to OCR_WAIT
+    seconds. Returns the text when it's done, else None."""
+    def work():
+        with _one_at_a_time:
+            if cached(key) is not None:
+                return
+            folder = tempfile.mkdtemp(dir=CACHE)
+            try:
+                texts = [ocr_page(image) for image in ocr_images(kind, content, folder)]
+                text = "\n\n".join(f"[page {n}]\n{t}" if len(texts) > 1 else t for n, t in enumerate(texts, 1))
+                if total > len(texts):
+                    text += f"\n\n[read the first {len(texts)} of {total} pages; open the file for the rest]"
+                keep(key, text or "(no text found in it)")
+            except (OSError, urllib.error.URLError, ValueError) as e:
+                log(problem="ocr", error=json.dumps(str(e)[:80]))
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+                with _reading_lock:
+                    _reading.pop(key, None)
+
+    with _reading_lock:
+        thread = _reading.get(key)
+        if thread is None:
+            os.makedirs(CACHE, mode=0o700, exist_ok=True)
+            thread = _reading[key] = threading.Thread(target=work, daemon=True)
+            thread.start()
+    thread.join(OCR_WAIT)
+    return cached(key)
+
+
+def still_reading(text, note):
+    return (text, None) if text else (None, note)
+
+
+OCR_KINDS = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/tiff", "image/bmp")
+
+
+def attachment_text(part):
+    """(text, note): the attachment's text, or None with a note saying why there isn't any (yet)."""
+    content, kind = part_bytes(part), part.get_content_type()
+    if len(content) > MAX_ATTACHMENT:
+        return None, "It's too big to read here."
+    key = hashlib.sha256(content).hexdigest()
+    if (text := cached(key)) is not None:
+        return text, None
+    if kind == "message/rfc822":
+        inner = email.message_from_bytes(content, policy=email.policy.default)
+        text = "\n".join(f"{h}: {header_text(inner[h])}" for h in ("Subject", "From", "To", "Date") if inner[h])
+        return text + "\n\n" + body_text(inner)[0], None
+    if kind.startswith("text/") or kind in ("application/json", "application/xml", "application/csv"):
+        decoded = content.decode(part.get_content_charset() or "utf-8", errors="replace")
+        if kind == "text/html":
+            parser = TextOfHtml()
+            parser.feed(decoded)
+            decoded = parser.text()
+        return decoded, None
+    if kind == "application/pdf":
+        own = pdf_text(content)
+        if own is None:
+            return None, "PDFs can't be read on this computer (Poppler is missing)."
+        text, pages, total = own
+        if len(text) >= TEXT_PER_PAGE * pages:
+            if total > pages:
+                text += f"\n\n[read the first {pages} of {total} pages; open the file for the rest]"
+            keep(key, text)
+            return text, None
+        if not OCR_URL:
+            return (text or None), "It's a scan with little text of its own, and nothing here reads scans."
+        return still_reading(read_with_ocr(key, kind, content, total),
+                             "It's a scan: its pages are being read now, which takes a few minutes. Ask again shortly.")
+    if kind in OCR_KINDS:
+        if not OCR_URL:
+            return None, "It's a picture, and nothing here reads text in pictures."
+        return still_reading(read_with_ocr(key, kind, content, 1),
+                             "It's a picture: the text in it is being read now, which can take a minute or two. "
+                             "Ask again shortly.")
+    return None, "This kind of file can't be read here."
+
+
+def attachment_link(folder, uid, number):
+    if not WEB_URL:
+        return ""
+    return f"{WEB_URL}/attachment/{uid}/{number}/{quote(folder, safe='/')}?view=1"
 
 
 # ------------------------------------------------------------------------------------------- tools
@@ -413,11 +657,11 @@ def matches(archive, args, terms, limit):
     return hits, total
 
 
-def read_message(person, args):
+def fetch_message(person, args):
+    """(folder, uid, message) for the id search_mail showed."""
     uid, _, folder = str(args.get("id") or "").partition(":")
     if not uid.isdigit() or not folder:
         raise ToolError("'id' is the id search_mail showed, like 1234:Gmail.")
-    max_chars = max(500, min(int(args.get("max_chars") or 12000), 50000))
     with Archive(person) as archive:
         if folder not in {f for f, _ in archive.folders()}:
             raise ToolError(f"There's no folder '{folder}' in this archive.")
@@ -426,7 +670,18 @@ def read_message(person, args):
     raw = next((item[1] for item in data if isinstance(item, tuple)), None)
     if raw is None:
         raise ToolError(f"There's no message {uid} in {folder}.")
-    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    return folder, uid, email.message_from_bytes(raw, policy=email.policy.default)
+
+
+def cut(text, max_chars):
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + f"\n\n[… {len(text) - max_chars} more characters; ask with a larger max_chars]"
+
+
+def read_message(person, args):
+    max_chars = max(500, min(int(args.get("max_chars") or 12000), 50000))
+    folder, uid, msg = fetch_message(person, args)
     text, attachments = body_text(msg)
     out = [f"Subject: {header_text(msg['Subject']) or '(no subject)'}",
            f"From: {header_text(msg['From'])}",
@@ -438,12 +693,34 @@ def read_message(person, args):
     if link:
         out.append(f"Open: {link}")
     if attachments:
-        out.append("Attachments: " + "; ".join(attachments))
+        out.append("Attachments (read one with read_attachment and its number): " + "; ".join(attachments))
     out.append("")
-    if len(text) > max_chars:
-        text = text[:max_chars] + f"\n\n[… {len(text) - max_chars} more characters; ask with a larger max_chars]"
-    out.append(text or "(no text)")
+    out.append(cut(text, max_chars) or "(no text)")
     return "\n".join(out), 1
+
+
+def read_attachment(person, args):
+    max_chars = max(500, min(int(args.get("max_chars") or 20000), 80000))
+    number = args.get("number")
+    if not isinstance(number, int) and not str(number or "").isdigit():
+        raise ToolError("'number' is the attachment's number read_message showed, like 0.")
+    folder, uid, msg = fetch_message(person, args)
+    parts = {n: part for n, part, _ in attachment_parts(msg)}
+    part = parts.get(int(number))
+    if part is None:
+        raise ToolError(f"That message has no attachment {number}; read_message lists them.")
+    content = part_bytes(part)
+    out = [f"Attachment: {attachment_name(part, int(number))} ({part.get_content_type()}, "
+           f"{max(1, len(content) // 1024)} KB)"]
+    link = attachment_link(folder, uid, int(number))
+    if link:
+        out.append(f"Open: {link}")
+    text, note = attachment_text(part)
+    if note:
+        out.append(note)
+    out.append("")
+    out.append(cut(text, max_chars) if text else "(no text)")
+    return "\n".join(out), 1 if text else 0
 
 
 def list_accounts(person, _args):
@@ -610,10 +887,24 @@ TOOLS = {
         "annotations": {"readOnlyHint": True},
     }),
     "read_message": (read_message, {
-        "description": "Read one message from the archive: its headers, text and the names of its attachments.",
+        "description": "Read one message from the archive: its headers, text and its attachments, numbered for "
+                       "read_attachment.",
         "inputSchema": {"type": "object", "required": ["id"], "properties": {
             "id": {"type": "string", "description": "The id search_mail showed, like 1234:Gmail"},
             "max_chars": {"type": "integer", "description": "Longest text to return (default 12000)"},
+        }},
+        "annotations": {"readOnlyHint": True},
+    }),
+    "read_attachment": (read_attachment, {
+        "description": "Read the text of one attachment of a message: documents and PDFs, and scanned pages or "
+                       "photos, whose text is read by a vision model (that takes a few minutes the first time; if "
+                       "it says it's still reading, ask again shortly). Always returns a link that opens the file "
+                       "in the mail app; give the person that link to see it. Use this, never display_file, for "
+                       "email attachments.",
+        "inputSchema": {"type": "object", "required": ["id", "number"], "properties": {
+            "id": {"type": "string", "description": "The message's id, like 1234:Gmail"},
+            "number": {"type": "integer", "description": "The attachment's number read_message showed, like 0"},
+            "max_chars": {"type": "integer", "description": "Longest text to return (default 20000)"},
         }},
         "annotations": {"readOnlyHint": True},
     }),
@@ -660,7 +951,7 @@ def answer(caller, request):
         return {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "obento-mail", "version": "1"},
-                "instructions": f"Searches and reads {person}'s email archive"
+                "instructions": f"Searches and reads {person}'s email archive (attachments with read_attachment)"
                 + (" and writes email from their own accounts: always show the prepared email and send it only "
                    "after they clearly say yes." if caller.can_send else ". Read-only.")}
     if method == "ping":
@@ -746,7 +1037,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Handler)
     server.daemon_threads = True
-    log(listening=LISTEN_PORT, imap=f"{IMAP_HOST}:{IMAP_PORT}")
+    forget_old()
+    log(listening=LISTEN_PORT, imap=f"{IMAP_HOST}:{IMAP_PORT}", ocr=OCR_URL.split("://")[-1] or "off",
+        pdf="on" if shutil.which("pdftotext") else "off")
     server.serve_forever()
 
 
