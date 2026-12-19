@@ -3,6 +3,7 @@
 # Gmail accounts' app passwords from mail-accounts. Run by obento-calsync.timer every 5 minutes; by hand:
 #   sudo /opt/obento/modules/calendar/calendar-sync.sh          # now
 #   sudo /opt/obento/modules/calendar/calendar-sync.sh --list   # only show which calendars it would sync
+#   sudo /opt/obento/modules/calendar/calendar-sync.sh --debug  # now, with the full error when one fails
 # The work is calendar-sync.py's, in the calendar image. Alerts once a day while an account keeps failing, and
 # says so when Google stops taking app passwords on its old calendar address (RUNBOOK "Calendars").
 source "$(dirname "$(readlink -f "$0")")/../../scripts/lib.sh"
@@ -10,11 +11,11 @@ source "$(dirname "$(readlink -f "$0")")/../mail/accounts.sh"
 require_root
 load_env
 
-LIST=""
+MODE=""
 case "${1:-}" in
   "") ;;
-  --list) LIST=--list ;;
-  *) die "Usage: calendar-sync.sh [--list]" ;;
+  --list|--debug) MODE="$1" ;;
+  *) die "Usage: calendar-sync.sh [--list | --debug]" ;;
 esac
 
 # Turned off (the timer stays until removed by hand, modules/README.md), or Google left alone: do nothing.
@@ -48,9 +49,9 @@ docker run --rm --network obento_default --user 10005:10005 --read-only --cap-dr
   --security-opt no-new-privileges \
   -v "$secrets:/run/sync:ro" -v "$CALENDAR_DIR/sync/state:/status" \
   -v "/opt/obento/modules/calendar/calendar-sync.py:/app/calendar-sync.py:ro" \
-  obento-calendar:alpine3.22 python3 /app/calendar-sync.py $LIST > "$output" 2>&1 || status=$?
+  obento-calendar:alpine3.22-2 python3 /app/calendar-sync.py ${MODE:+"$MODE"} > "$output" 2>&1 || status=$?
 cat "$output"
-if [[ -n "$LIST" ]]; then rm -f "$output"; exit "$status"; fi
+if [[ "$MODE" == --list ]]; then rm -f "$output"; exit "$status"; fi
 
 # Per account: a day without a good sync is worth one alert a day (one failed run, Google busy, isn't).
 STATE="$CALENDAR_DIR/sync"

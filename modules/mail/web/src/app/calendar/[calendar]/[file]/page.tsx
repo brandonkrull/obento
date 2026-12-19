@@ -64,13 +64,15 @@ export default async function EventPage({ params }: Props) {
             <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">{fields.title || "(no title)"}</h1>
             <p className="text-sm text-ink-soft">{info?.name ?? calendar}</p>
           </div>
-          {info?.readOnly ? (
+          {info?.readOnly || fields.seriesElsewhere ? (
             <p className="rounded-2xl border border-line bg-card px-5 py-4 text-sm text-ink-soft">
               <span className="text-ink">{when}</span>
               {fields.location ? <><br />Where: {fields.location}</> : null}
               {fields.description ? <><br /><span className="whitespace-pre-wrap">{fields.description}</span></> : null}
               <br />
-              This calendar is shared with you read-only in Google, so it can&rsquo;t be changed here.
+              {info?.readOnly
+                ? "This calendar is shared with you read-only in Google, so it can\u2019t be changed here."
+                : "This is part of someone else\u2019s repeating event, so change your answer in Google Calendar or on your phone."}
             </p>
           ) : (
             <>

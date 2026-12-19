@@ -1337,6 +1337,9 @@ Google alone (the home calendars keep working).
 - See which calendars it syncs, without syncing: `sudo /opt/obento/modules/calendar/calendar-sync.sh --list`
 - Run it now: `sudo systemctl start obento-calsync`; what it did: `journalctl -u obento-calsync`
 - The calendar server's log: `obento logs radicale`
+- When a sync fails with "Unknown error" or "cannot rollback", see the whole error: `sudo
+  /opt/obento/modules/calendar/calendar-sync.sh --debug` (a real sync, printing only the errors' tracebacks; no
+  passwords or events). A "Bad PUT request" in the calendar server's log names the event file it refused.
 
 **When an alert says calendars aren't syncing** (one a day per account, after a day without a good sync): the
 message says why. "Google refused the app password" means a new app password for that account (then
