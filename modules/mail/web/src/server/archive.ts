@@ -332,15 +332,22 @@ export async function parse(raw: Buffer, folder: string, uid: number, flagged: b
   const attachments: Attachment[] = mail.attachments
     .map((part, index) => ({ part, index }))
     .filter(({ part }) => !(part.related && part.contentId && inlineIds.has(part.contentId)))
+    // An invitation's own calendar part (not a file someone attached): the invitation card shows it.
+    .filter(({ part }) => !(part.contentType === "text/calendar" && !part.filename))
     .map(({ part, index }) => ({
       index,
       filename: part.filename ?? `attachment-${index + 1}`,
       contentType: part.contentType,
       size: part.size,
     }));
+  // An invitation's calendar part: text/calendar (Google, Outlook, Apple) or an attached .ics.
+  const calendarPart = mail.attachments.find((part) => part.contentType === "text/calendar")
+    ?? mail.attachments.find((part) => part.contentType === "application/ics" || /\.ics$/i.test(part.filename ?? ""));
+  const calendarText = calendarPart && calendarPart.size <= 1_000_000 ? calendarPart.content.toString("utf8") : null;
   return {
     uid,
     folder,
+    invite: calendarText !== null && /BEGIN:VEVENT/.test(calendarText) ? calendarText : null,
     messageId: mail.messageId ?? null,
     references: references(mail.references),
     from: parsedAddresses(mail.from)[0] ?? null,

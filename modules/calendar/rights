@@ -1,0 +1,32 @@
+# Who may do what in Radicale (module calendar). The first matching section decides. R/W: list and create
+# calendars; r/w: read and change events. RUNBOOK "Calendars".
+
+# calendar-sync.py, signed in as <person>*calsync (Dovecot lets it in only for Radicale): that person's calendars,
+# including making the copies of their Google calendars.
+# (Radicale also makes an empty folder named after the login, <person>*calsync, the first time it signs in.)
+[calsync-home]
+user: (.+)\*calsync
+collection: {0}
+permissions: RW
+
+[calsync-calendars]
+user: (.+)\*calsync
+collection: {0}/[^/]+
+permissions: rw
+
+[root]
+user: .+
+collection:
+permissions: R
+
+# Everyone: their own calendars. "family" in each person's list is the shared Family calendar (install.sh links
+# it to family/calendar), so everyone can read and change it.
+[home]
+user: .+
+collection: {user}
+permissions: RW
+
+[calendars]
+user: .+
+collection: {user}/[^/]+
+permissions: rw

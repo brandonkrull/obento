@@ -13,6 +13,8 @@ import { selectionKey } from "@/mail/selection";
 import type { MessageView } from "@/mail/types";
 import { Attachments } from "./Attachments";
 import { ConversationActions } from "./ConversationActions";
+import { Invite } from "./Invite";
+import type { InviteCard } from "@/server/invites";
 import { MessageFrame } from "./MessageFrame";
 import { TextBody } from "./TextBody";
 
@@ -37,6 +39,10 @@ interface Props {
   readonly showPictures: boolean;
   readonly inboxHref: string;
   readonly timeZone: string | undefined;
+  /** Invitations among the messages, by message id. */
+  readonly invites?: Readonly<Record<string, InviteCard>>;
+  /** An invitation just answered (?answered=…). */
+  readonly answered?: string;
 }
 
 const button = "inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-sm hover:bg-card-hover";
@@ -54,7 +60,7 @@ function writeHref(account: string, thread: string, id: string, mode: string): s
 }
 
 export function Conversation(props: Props) {
-  const { account, kind, thread, messages, total, allLabels, inInbox, showPictures, inboxHref, timeZone } = props;
+  const { account, kind, thread, messages, total, allLabels, inInbox, showPictures, inboxHref, timeZone, invites, answered } = props;
   const here = `/c/${encodeURIComponent(account)}/${thread}${inboxHref === "/inbox" ? "" : "?from=account"}`;
   const latest = messages.at(-1);
   const subject = messages[0]?.view.subject ?? "(no subject)";
@@ -158,6 +164,11 @@ export function Conversation(props: Props) {
                   </span>
                   <time className="whitespace-nowrap text-xs text-ink-soft" dateTime={new Date(view.date).toISOString()}>{fullDate(view.date, timeZone)}</time>
                 </summary>
+                {invites?.[message.id] ? (
+                  <div className="border-t border-line px-5 py-3">
+                    <Invite card={invites[message.id]!} source={{ account, id: message.id }} back={here} answered={answered} timeZone={timeZone} />
+                  </div>
+                ) : null}
                 <div className="border-t border-line">
                   {message.html !== null ? <MessageFrame document={message.html.document} title={`Message from ${displayName(view.from)}`} /> : <TextBody text={view.text} />}
                 </div>

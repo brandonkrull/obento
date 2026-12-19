@@ -8,6 +8,7 @@ import { signOut } from "@/app/signin/actions";
 import { DRAFTS, EVERYTHING } from "@/mail/folders";
 import { folderHref } from "@/mail/links";
 import type { Account, Folder } from "@/mail/types";
+import { calendarEnabled } from "@/server/calendar";
 import { liveEnabled } from "@/server/live";
 import { Mark } from "./Mark";
 
@@ -81,6 +82,11 @@ export function Shell({ person, folders, accounts = [], current, query, searchAc
       <div className="flex flex-1 flex-col gap-4 pb-10 md:flex-row md:gap-8">
         <nav aria-label="Folders" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:w-56 md:shrink-0 md:overflow-visible md:px-0">
           <ul className="flex gap-1 md:sticky md:top-4 md:flex-col">
+            {calendarEnabled() ? (
+              <li className="shrink-0 md:shrink md:pb-2">
+                <NavLink href="/calendar" label="Calendar" current={current === "/calendar"} />
+              </li>
+            ) : null}
             {live ? (
               <>
                 <Heading>Inboxes</Heading>
@@ -115,6 +121,7 @@ export function Shell({ person, folders, accounts = [], current, query, searchAc
       <Link href={folderHref(EVERYTHING)} data-shortcut="g a" className="hidden" tabIndex={-1} aria-hidden="true" />
       <Link href={folderHref(DRAFTS)} data-shortcut="g d" className="hidden" tabIndex={-1} aria-hidden="true" />
       {live ? <Link href="/inbox" data-shortcut="g i" className="hidden" tabIndex={-1} aria-hidden="true" /> : null}
+      {calendarEnabled() ? <Link href="/calendar" data-shortcut="g k" className="hidden" tabIndex={-1} aria-hidden="true" /> : null}
       <p className="hidden pb-6 text-xs text-ink-soft md:block">Press <kbd className="rounded border border-line bg-card px-1">?</kbd> for keyboard shortcuts.</p>
 
     </div>

@@ -10,6 +10,7 @@ import { inInbox } from "@/mail/labels";
 import { parse } from "@/server/archive";
 import { liveLabels, liveThread, LiveRefused, LiveUnavailable } from "@/server/live";
 import { mailEnv } from "@/server/mail";
+import { inviteCard, type InviteCard } from "@/server/invites";
 import { forPerson } from "@/server/pages";
 import { notFound } from "next/navigation";
 
@@ -17,14 +18,14 @@ export const dynamic = "force-dynamic";
 
 interface Props {
   readonly params: Promise<{ account: string; thread: string }>;
-  readonly searchParams: Promise<{ pictures?: string; done?: string; problem?: string; sent?: string; from?: string }>;
+  readonly searchParams: Promise<{ pictures?: string; done?: string; problem?: string; sent?: string; from?: string; answered?: string }>;
 }
 
 export default async function ConversationPage({ params, searchParams }: Props) {
   const { account: rawAccount, thread } = await params;
   const account = decodeURIComponent(rawAccount);
   if (!/^\d{1,20}$/.test(thread)) notFound();
-  const { pictures, done, problem, sent, from } = await searchParams;
+  const { pictures, done, problem, sent, from, answered } = await searchParams;
   const showPictures = pictures === "1";
   const loaded = await forPerson(async ({ credentials, accounts, folders }) => {
     if (!accounts.some((a) => a.folder === account)) return null;
@@ -45,15 +46,20 @@ export default async function ConversationPage({ params, searchParams }: Props) 
         }),
       );
       const labels = answer.kind === "gmail" ? await allLabels : [];
-      return { person: credentials.person, accounts, folders, answer, messages, labels, failed: null };
+      const invites: Record<string, InviteCard> = {};
+      for (const message of messages) {
+        const card = message.view.invite === null ? null : await inviteCard(credentials, accounts, message.view.invite);
+        if (card !== null) invites[message.id] = card;
+      }
+      return { person: credentials.person, accounts, folders, answer, messages, labels, invites, failed: null };
     } catch (error) {
       if (!(error instanceof LiveUnavailable || error instanceof LiveRefused)) throw error;
-      return { person: credentials.person, accounts, folders, answer: null, messages: [], labels: [], failed: error.message };
+      return { person: credentials.person, accounts, folders, answer: null, messages: [], labels: [], invites: {}, failed: error.message };
     }
   });
   if (!loaded.ok) return <Unavailable />;
   if (loaded.value === null) notFound();
-  const { person, accounts, folders, answer, messages, labels, failed } = loaded.value;
+  const { person, accounts, folders, answer, messages, labels, invites, failed } = loaded.value;
   // Where "back" goes: the inbox it was opened from (one account's, or all of them).
   const inboxHref = from === "all" || from === undefined ? "/inbox" : `/inbox/${encodeURIComponent(account)}`;
   // A reply just sent (sent is its Message-ID) shows up once the provider has it; until then the page looks again.
@@ -87,6 +93,8 @@ export default async function ConversationPage({ params, searchParams }: Props) 
           showPictures={showPictures}
           inboxHref={inboxHref}
           timeZone={mailEnv().timeZone}
+          invites={invites}
+          answered={answered}
           />
         </>
       )}

@@ -13,6 +13,7 @@ export const SHORTCUTS: readonly { readonly group: string; readonly list: readon
       { keys: "c", what: "Write a message" },
       { keys: "/", what: "Search" },
       { keys: "g then i", what: "Go to all inboxes" },
+      { keys: "g then k", what: "Go to the calendar" },
       { keys: "g then a", what: "Go to All mail" },
       { keys: "g then d", what: "Go to Drafts" },
       { keys: "?", what: "Show these shortcuts" },
@@ -68,7 +69,7 @@ const NOT_TYPED = new Set(["checkbox", "radio", "button", "submit", "reset"]);
 
 /** The shortcut a key press names, "g a" style for the two-key ones, or null. */
 export function shortcutFor(key: string, previous: string | null): string | null {
-  if (previous === "g") return ["a", "d", "i", "u"].includes(key) ? `g ${key}` : null;
+  if (previous === "g") return ["a", "d", "i", "k", "u"].includes(key) ? `g ${key}` : null;
   if (key === "U") return "U";
   if (key.length !== 1 && key !== "Enter") return null;
   return key;

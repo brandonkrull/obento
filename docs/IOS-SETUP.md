@@ -103,6 +103,20 @@ label mail as in Gmail, with the copy at home kept), and to write or answer mail
 domain>` in Safari and sign in with the same name and password; **Share → Add to Home Screen** keeps it one tap
 away. New mail shows up there by itself while it's open.
 
+### Calendars
+
+Your calendars at home: your own, the Family calendar everyone shares, and your Google calendars, which stay in
+step with Google both ways.
+
+1. **Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account.**
+2. Server: `calendar.<your domain>`. User name and password: the same as for the mail app (for example `alex`).
+3. **Next**, then **Save**. Your calendars show up in the Calendar app within a minute.
+4. Your Google calendars are now there twice. In **Settings → Calendar → Accounts**, open your Google account and
+   turn **Calendars** off, so each event shows once.
+
+New events go to your default calendar: choose it in **Settings → Calendar → Default Calendar**. The same calendars
+are on the **Calendar** page of the mail app, where invitations in your email can be answered with Yes, Maybe or No.
+
 ### ntfy (server alerts, for whoever looks after the server)
 
 1. Open **ntfy** and allow notifications.

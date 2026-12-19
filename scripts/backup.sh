@@ -4,7 +4,7 @@
 #   sudo scripts/backup.sh            # run a backup now
 #   sudo scripts/backup.sh --verify   # deep check: read 5% of the repo's data back from B2
 #
-# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, notes, chat, the
+# What gets backed up: Immich originals + a fresh Postgres dump, Vaultwarden, OpenCloud, the mail archive, calendars, notes, chat, the
 # settings (/etc/obento) and the repo clone. Thumbnails/transcodes and the mail search index are skipped (they're
 # rebuilt).
 set -euo pipefail
@@ -44,7 +44,8 @@ PATHS=("$IMMICH_UPLOAD_LOCATION/library" "$IMMICH_UPLOAD_LOCATION/upload" "$IMMI
 # The clone too (install.sh and the docs), so a rebuild doesn't depend on GitHub (docs/HANDOVER.md).
 REPO_PATH="$(cat /opt/obento/repo-path 2>/dev/null || true)"
 for p in "$REPO_PATH" "$SSD_DATA/vaultwarden" "/$POOL_NAME/vaultwarden" "$SSD_DATA/opencloud/config" "${OPENCLOUD_DATA:-}" \
-         "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth" "${KIDS_DATA:-$SSD_DATA/kids}"; do
+         "${MAIL_LOCATION:-}" "$SSD_DATA/mail/auth" "${KIDS_DATA:-$SSD_DATA/kids}" \
+         "${CALENDAR_DATA:-$SSD_DATA/calendar}/collections"; do
   [[ -n "$p" && -d "$p" ]] && PATHS+=("$p")
 done
 # Notes (module notes): a consistent copy of nori's database, because the live file can be mid-write. Only the

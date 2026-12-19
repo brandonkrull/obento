@@ -2,6 +2,7 @@
 # Starts the local mail archive for the mail app (dev/compose.yml) with two people and some mail:
 #   alex / alex-password   folders Gmail (alex@example.com) and Work (alex@work.example, can't send)
 #   sam  / sam-password    folder Gmail (sam@example.com)
+# and the calendar server (module calendar) at http://127.0.0.1:35232, signed in the same way.
 # The sync login (person*sync, sync-password) fills the folders. Run from modules/mail/web: sh dev/up.sh
 set -eu
 cd "$(dirname "$0")"
@@ -10,6 +11,10 @@ mkdir -p "$run/auth" "$run/vmail" "$run/send-app" "$run/send"
 printf '%s\n' 'alex:{PLAIN}alex-password::::' 'sam:{PLAIN}sam-password::::' > "$run/auth/users"
 printf '%s\n' 'sync:{PLAIN}sync-password::::' 'keep:{PLAIN}keep-password::::' 'search:{PLAIN}search-password::::' > "$run/auth/masters"
 : > "$run/auth/masters-send"
+# The calendar sync's login (module calendar), for Radicale only.
+printf '%s\n' 'calsync:{PLAIN}calsync-password::::' > "$run/auth/masters-calendar"
+mkdir -p "$run/calendar/collections/collection-root"
+chmod -R a+rwX "$run/calendar"
 # mail-send as on the computer, except that the "provider" (Mailpit) has no TLS.
 cp ../../mail-send.sh "$run/send-app/"
 { cat ../../mail-send.cf; printf '%s\n' 'smtp_tls_security_level = none' 'smtp_sasl_security_options ='; } > "$run/send-app/mail-send.cf"

@@ -77,6 +77,8 @@ export interface MessageView {
   readonly html: string | null;
   readonly inline: readonly InlineImage[];
   readonly attachments: readonly Attachment[];
+  /** A calendar invitation's own text (text/calendar), when the message carries one. */
+  readonly invite: string | null;
 }
 
 /** An image the HTML refers to by cid:, shown from the message itself. */

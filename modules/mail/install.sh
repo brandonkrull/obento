@@ -24,7 +24,7 @@ if ! cmp -s "$MODULE_DIR/dovecot.conf" "$SSD_DATA/mail/conf.d/obento.conf"; then
 fi
 # Password hashes, readable by Dovecot (1000) but not other users. 'obento setup mail' fills them in.
 install -d -m 750 -o root -g 1000 "$SSD_DATA/mail/auth"
-for f in users masters masters-send; do
+for f in users masters masters-send masters-calendar; do
   [[ -f "$SSD_DATA/mail/auth/$f" ]] || install -m 640 -o root -g 1000 /dev/null "$SSD_DATA/mail/auth/$f"
 done
 

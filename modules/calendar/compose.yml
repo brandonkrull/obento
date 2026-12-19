@@ -1,0 +1,37 @@
+# Calendars (module calendar): Radicale, the calendar server at calendar.<APPS_DOMAIN>, which phones and Macs add
+# as a CalDAV account and the mail app's calendar page reads and changes. People sign in with their mail password
+# (Dovecot checks it: obento_dovecot_auth.py). Built here from Alpine's packages (Dockerfile); its settings come
+# from this folder. RUNBOOK "Calendars".
+services:
+  radicale:
+    container_name: radicale
+    image: obento-calendar:alpine3.22
+    build: ../modules/calendar
+    pull_policy: never
+    command: ["radicale", "--config", "/etc/radicale/config"]
+    user: "10005:10005"
+    environment:
+      PYTHONPATH: /etc/radicale/plugins
+      TZ: ${TZ}
+    volumes:
+      - ../modules/calendar/radicale.conf:/etc/radicale/config:ro
+      - ../modules/calendar/rights:/etc/radicale/rights:ro
+      - ../modules/calendar/obento_dovecot_auth.py:/etc/radicale/plugins/obento_dovecot_auth.py:ro
+      # Each person's calendars, the Family calendar and the copies of Google calendars (install.sh makes it).
+      - ${CALENDAR_DATA:-${SSD_DATA}/calendar}/collections:/data/collections
+    ports:
+      - "127.0.0.1:5232:5232"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5232/.web/"]
+      start_period: 10s
+      timeout: 5s
+    depends_on: [dovecot]
+    restart: always
+
+  # The mail app shows the calendar page when it knows where the calendars are.
+  webmail:
+    environment:
+      MAIL_CALENDAR_URL: http://radicale:5232
