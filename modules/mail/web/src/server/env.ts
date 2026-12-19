@@ -9,6 +9,8 @@ export interface MailEnv {
   readonly configDir: string;
   /** mail-live, for the live inboxes; unset shows the archive only. */
   readonly liveUrl: string | undefined;
+  /** The calendar server (module calendar, Radicale); unset hides the calendar page. */
+  readonly calendarUrl: string | undefined;
   readonly timeZone: string | undefined;
 }
 
@@ -30,6 +32,7 @@ export function readEnv(): MailEnv {
     smtpPort: port("MAIL_SMTP_PORT", 587),
     configDir: value("MAIL_CONFIG") ?? "/config",
     liveUrl: value("MAIL_LIVE_URL")?.replace(/\/+$/, ""),
+    calendarUrl: value("MAIL_CALENDAR_URL")?.replace(/\/+$/, ""),
     timeZone: value("TZ"),
   };
 }

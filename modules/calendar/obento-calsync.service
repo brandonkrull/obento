@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync Google calendars with the calendars at home (both ways)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/obento/modules/calendar/calendar-sync.sh
+TimeoutStartSec=1h
+Nice=10

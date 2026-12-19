@@ -15,7 +15,7 @@ function message(overrides: Partial<MessageView>): MessageView {
     to: [{ name: "", address: "alex@old.example" }, { name: "Sam", address: "sam@example.com" }],
     cc: [{ name: "", address: "ALEX@example.com" }, { name: "Kim", address: "kim@example.com" }],
     replyTo: [], subject: "Sunday lunch", date: Date.UTC(2026, 11, 13, 18), flagged: false,
-    text: "Are you coming?\n> earlier", html: null, inline: [], attachments: [],
+    text: "Are you coming?\n> earlier", html: null, inline: [], attachments: [], invite: null,
     ...overrides,
   };
 }

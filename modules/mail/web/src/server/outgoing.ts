@@ -15,6 +15,8 @@ export interface Outgoing {
   readonly inReplyTo: string | null;
   readonly references: readonly string[];
   readonly attachments: readonly { readonly filename: string; readonly contentType: string; readonly content: Buffer }[];
+  /** A calendar answer (iTIP), sent as the message's text/calendar part so calendar apps act on it. */
+  readonly calendar?: { readonly method: "REPLY"; readonly content: string };
 }
 
 export class SendRefused extends Error {}
@@ -30,6 +32,7 @@ function options(mail: Outgoing) {
     ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo } : {}),
     ...(mail.references.length ? { references: [...mail.references] } : {}),
     attachments: mail.attachments.map((a) => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
+    ...(mail.calendar ? { icalEvent: { method: mail.calendar.method, content: mail.calendar.content } } : {}),
   };
 }
 

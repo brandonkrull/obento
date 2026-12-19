@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync Google calendars with the calendars at home (timer, every 5 minutes)
+
+[Timer]
+OnCalendar=*:2/5
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

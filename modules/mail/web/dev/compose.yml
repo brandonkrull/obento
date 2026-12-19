@@ -1,6 +1,6 @@
 # A local mail archive for developing and testing the mail app (AGENTS.md "Run it locally"): Dovecot with the
 # module's own settings, mail-send (the module's Postfix) and Mailpit standing in for Gmail's outgoing server.
-# 'sh dev/up.sh' writes run/ (passwords, maps, mail) and starts these; nothing here is used on the computer.
+# The calendar server (Radicale) runs here too. 'sh dev/up.sh' writes run/ (passwords, maps, mail) and starts these; nothing here is used on the computer.
 name: obento-mail-dev
 services:
   dovecot:
@@ -22,6 +22,22 @@ services:
     ports:
       - "127.0.0.1:31587:587"
     depends_on: [dovecot, mailpit]
+
+  # The calendar server (module calendar), as on the computer: people sign in with their mail password.
+  radicale:
+    image: obento-calendar:dev
+    build: ../../../calendar
+    command: ["radicale", "--config", "/etc/radicale/config"]
+    environment:
+      PYTHONPATH: /etc/radicale/plugins
+    volumes:
+      - ../../../calendar/radicale.conf:/etc/radicale/config:ro
+      - ../../../calendar/obento_dovecot_auth.py:/etc/radicale/plugins/obento_dovecot_auth.py:ro
+      - ../../../calendar/rights:/etc/radicale/rights:ro
+      - ./run/calendar:/data
+    ports:
+      - "127.0.0.1:35232:5232"
+    depends_on: [dovecot]
 
   # The "provider": takes any login, keeps what it's sent, shows it at http://127.0.0.1:38025.
   mailpit:

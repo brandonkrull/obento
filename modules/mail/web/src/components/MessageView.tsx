@@ -11,7 +11,9 @@ import type { SafeHtml } from "@/mail/html";
 import { folderHref, messageHref } from "@/mail/links";
 import type { MessageView as Message } from "@/mail/types";
 import { archiveAttachments, Attachments } from "./Attachments";
+import { Invite } from "./Invite";
 import { MessageFrame } from "./MessageFrame";
+import type { InviteCard } from "@/server/invites";
 import { TextBody } from "./TextBody";
 
 interface Props {
@@ -21,6 +23,10 @@ interface Props {
   readonly timeZone: string | undefined;
   /** The folder's name, for the way back to its list. */
   readonly folderLabel: string;
+  /** The message's invitation, if it carries one, and what the page was just told about answering it. */
+  readonly invite?: InviteCard | null;
+  readonly answered?: string;
+  readonly problem?: string;
 }
 
 const button = "inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-sm hover:bg-card-hover";
@@ -48,7 +54,7 @@ function Line({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
-export function MessageView({ message, html, showPictures, timeZone, folderLabel }: Props) {
+export function MessageView({ message, html, showPictures, timeZone, folderLabel, invite, answered, problem }: Props) {
   const isDraft = message.folder === DRAFTS;
   return (
     <article aria-labelledby="subject" className="flex flex-col gap-4">
@@ -120,6 +126,10 @@ export function MessageView({ message, html, showPictures, timeZone, folderLabel
             Show pictures
           </Link>
         </p>
+      ) : null}
+
+      {invite ? (
+        <Invite card={invite} source={{ folder: message.folder, uid: message.uid }} back={messageHref(message.folder, message.uid)} answered={answered} problem={problem} timeZone={timeZone} />
       ) : null}
 
       <div className="overflow-hidden rounded-2xl border border-line bg-card">

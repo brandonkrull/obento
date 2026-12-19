@@ -125,6 +125,21 @@ choose **Show pictures**, so senders can't tell when you opened their mail. Pict
 right there. Gmail's keyboard shortcuts work too (**c** to write, **j**/**k** to move, **r** to reply, **⌘ Enter**
 to send; **?** lists them all).
 
+### Calendars
+
+Your calendars at home: your own, the Family calendar everyone shares, and your Google calendars, which stay in
+step with Google both ways.
+
+1. **Calendar → Settings → Accounts → +**, choose **Other CalDAV Account**.
+2. Account type **Manual**. User name and password: the same as for the mail app (for example `alex`). Server
+   address: `calendar.<your domain>`.
+3. **Sign In**. Your calendars show up in the sidebar within a minute.
+4. Your Google calendars are now there twice: in **Calendar → Settings → Accounts**, select your Google account
+   and untick **Enable this account** (or remove it), so each event shows once.
+
+The same calendars are on the **Calendar** page of the mail app in the browser, where invitations in your email
+can be answered with Yes, Maybe or No.
+
 ### Google Photos import
 
 `immich-go` uploads a Google Takeout export into Immich. RUNBOOK step 7 runs it on the server (`obento migrate

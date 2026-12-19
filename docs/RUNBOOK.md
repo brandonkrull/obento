@@ -1292,6 +1292,57 @@ change these rules.
   2027; its replacement, Tailscale PAM, is a paid enterprise product. Until there's a practical option, the
   server's own recording plus the phone alerts are what backs "every session is logged".
 
+## Calendars (optional, with the mail archive)
+
+Module `calendar`: a calendar server at home that the family's phones and Macs sync with, each person's Google
+calendars kept in step with it both ways, a Family calendar everyone shares, the **Calendar** page in the mail app,
+and answering invitations from email. Turn it on by adding `calendar` to `MODULES` (it needs `mail`), then
+`obento update && obento up`.
+
+**What each person gets**, signed in with their mail app name and password everywhere:
+
+- **Calendar**, their own, and **Family**, one calendar shared by everyone (each person sees it in their own list;
+  anyone can add or change events in it).
+- **Copies of their Google calendars**, one per calendar in each Gmail account in `mail-accounts`, named and
+  coloured as in Google. A change on either side reaches the other within about five minutes; when both changed
+  the same event, Google's version wins. Calendars someone shared read-only (holidays, a colleague's) stay
+  read-only here: a change made to the copy is put back. A calendar deleted in Google keeps its copy here.
+- **Phones and Macs**: the calendar server is `calendar.<APPS_DOMAIN>` (CalDAV; IOS-SETUP.md and MAC-SETUP.md
+  say how to add it). It holds everything above, so Google's own calendar account can come off the device.
+- **The mail app**: **Calendar** in the sidebar (`g` then `k`): the next four weeks, and making, changing and
+  deleting events. A repeating event's times are changed on a phone or in Google Calendar (the page changes the
+  rest of it, or deletes the whole series).
+- **Invitations**: an invitation in email (in the inbox or the archive) shows the event with **Yes / Maybe / No**.
+  The answer goes to the organiser from the person's own address, as their calendar app would send it, and the
+  event goes on their calendar with the answer (the copy already there, for instance from the Google sync,
+  else their own Calendar; a No adds nothing).
+
+**How it works**: Radicale (the `radicale` app, port 5232, built on the server from Alpine's packages by
+`obento up`) keeps the calendars as plain files in `collections/` under `CALENDAR_DATA` (default `$SSD_DATA/calendar`),
+which the nightly backup includes. People's passwords are checked by Dovecot, like the mail app's
+(`modules/calendar/obento_dovecot_auth.py`: Radicale's own Dovecot support can't talk to Dovecot 2.4). The
+Family calendar is `family/calendar`, linked into each person's list by `install.sh`, which also makes each
+person's Calendar.
+
+**The Google sync** (`obento-calsync.timer`, every 5 minutes; `modules/calendar/calendar-sync.sh`) runs
+vdirsyncer in the calendar image with each Gmail account's app password from `mail-accounts` (the same one the
+mail archive uses) and signs in to Radicale as `<person>*calsync`, a login made by `install.sh` that Dovecot
+allows for the calendar server only, never for mail. It talks to Google's **old** calendar address
+(`https://www.google.com/calendar/dav/<address>/user/`): Google's current one only takes Google sign-ins
+(OAuth), and the old one still takes app passwords (checked 2026-12-18). Google calls it deprecated, so it may
+stop one day; the sync then alerts (below), and the way on would be setting up Google sign-in (a Google Cloud
+project) instead. Accounts on other servers have no calendar sync. `CALENDAR_GOOGLE=off` in `.env` leaves
+Google alone (the home calendars keep working).
+
+- See which calendars it syncs, without syncing: `sudo /opt/obento/modules/calendar/calendar-sync.sh --list`
+- Run it now: `sudo systemctl start obento-calsync`; what it did: `journalctl -u obento-calsync`
+- The calendar server's log: `obento logs radicale`
+
+**When an alert says calendars aren't syncing** (one a day per account, after a day without a good sync): the
+message says why. "Google refused the app password" means a new app password for that account (then
+`mail-accounts` and `obento update`, as for the mail archive), or Google has closed the old calendar address if
+mail with the same password still works.
+
 ## Notes (optional)
 
 The `notes` module runs **nori**, the owner's own notes app, at `notes.<APPS_DOMAIN>`. Notes are written as

@@ -395,6 +395,28 @@ def message_with_attachments(sender, to, subject, body, day, message_id):
     return msg.as_bytes(policy=policy.SMTP)
 
 
+def invitation(sender, to, title, start, minutes, uid):
+    """As Google sends a calendar invitation: text, and the event as text/calendar (method REQUEST) and invite.ics."""
+    from email.message import EmailMessage
+    when = lambda t: t.strftime("%Y%m%dT%H%M%SZ")
+    end = start + __import__("datetime").timedelta(minutes=minutes)
+    address = re.search(r"<(.+)>", sender).group(1)
+    ics = "\r\n".join([
+        "BEGIN:VCALENDAR", "PRODID:-//Google Inc//Google Calendar 70.9054//EN", "VERSION:2.0", "METHOD:REQUEST",
+        "BEGIN:VEVENT", f"DTSTART:{when(start)}", f"DTEND:{when(end)}", f"DTSTAMP:{when(start)}",
+        f"ORGANIZER;CN={sender.split(' <')[0]}:mailto:{address}", f"UID:{uid}",
+        f"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN={to}:mailto:{to}",
+        f"ATTENDEE;PARTSTAT=ACCEPTED;CN={sender.split(' <')[0]}:mailto:{address}",
+        "SEQUENCE:0", "STATUS:CONFIRMED", f"SUMMARY:{title}", "LOCATION:Cafe Luna", "END:VEVENT", "END:VCALENDAR", ""])
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = sender, to, f"Invitation: {title}"
+    msg["Message-ID"], msg["Date"] = f"<mail-{uid}>", format_datetime(start - __import__("datetime").timedelta(days=3))
+    msg.set_content(f"You have been invited to {title}.")
+    msg.add_alternative(ics, subtype="calendar", params={"method": "REQUEST"})
+    msg.add_attachment(ics.encode(), maintype="application", subtype="ics", filename="invite.ics")
+    return msg.as_bytes(policy=policy.SMTP)
+
+
 def main():
     from datetime import datetime, timedelta, timezone
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -424,6 +446,9 @@ def main():
     fake.add(message_with_attachments("Sam <sam@example.net>", args.address, "Tickets for Saturday",
                                       "Here are the tickets, and a picture of the seats.", now - timedelta(hours=1),
                                       "live-tickets-1@example.net"), labels=("\\Inbox",))
+    fake.add(invitation("Sam Lee <sam@example.net>", args.address, "Lunch to plan the trip",
+                        (now + timedelta(days=5)).replace(hour=18, minute=0, second=0, microsecond=0), 60,
+                        f"trip-lunch@{args.address.split('@')[1]}"), labels=("\\Inbox",))
     fake.add(sample_message("Old News <news@old.example>", args.address, "Last month's newsletter",
                             "Already archived.", now - timedelta(days=30), "live-old-1@old.example"), labels=())
     fake.start()
