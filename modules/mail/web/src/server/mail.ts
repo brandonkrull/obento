@@ -6,6 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { accountsOf } from "@/mail/accounts";
+import { rankContacts, type Contact } from "@/mail/contacts";
 import { hiddenWhenEmpty } from "@/mail/folders";
 import { needsRenewal, openSession, sealSession, SESSION_DAYS, type Credentials } from "@/mail/session";
 import type { Account, RawFolder } from "@/mail/types";
@@ -19,17 +20,22 @@ interface Shared {
   key: Buffer | null;
   /** Each person's folders, by a digest of their name and password (only after the archive let them in). */
   folders: Map<string, { readonly at: number; readonly folders: readonly RawFolder[] }>;
+  /** Each person's address suggestions, the same way; `next` while they're being worked out again. */
+  contacts: Map<string, { at: number; contacts: readonly Contact[]; next: Promise<readonly Contact[]> | null }>;
 }
 
 // Folders come and go only when install.sh adds an account, so the list is asked for once in a while, not on
 // every page.
 const FOLDERS_MS = 5 * 60_000;
+// Who someone writes to changes slowly: suggestions are worked out again after an hour, in the background
+// (the old ones answer meanwhile).
+const CONTACTS_MS = 60 * 60_000;
 
 const KEY = Symbol.for("obento.mail");
 const shared = globalThis as typeof globalThis & { [KEY]?: Shared };
 
 function current(): Shared {
-  shared[KEY] ??= { env: readEnv(), key: null, folders: new Map() };
+  shared[KEY] ??= { env: readEnv(), key: null, folders: new Map(), contacts: new Map() };
   return shared[KEY];
 }
 
@@ -137,4 +143,22 @@ export async function foldersFor(credentials: Credentials, archive: () => Promis
   for (const [stale, entry] of cache) if (Date.now() - entry.at >= FOLDERS_MS) cache.delete(stale);
   cache.set(key, { at: Date.now(), folders });
   return folders;
+}
+
+/** The people the person writes to, best first, for suggesting addresses (src/mail/contacts.ts). */
+export async function contactsFor(credentials: Credentials): Promise<readonly Contact[]> {
+  const cache = current().contacts;
+  const key = digest(credentials);
+  const known = cache.get(key);
+  if (known !== undefined && (Date.now() - known.at < CONTACTS_MS || known.next !== null)) return known.contacts;
+  const own = (await accountsFor(credentials.person)).map((account) => account.address);
+  const next = withArchive(credentials, (archive) => archive.contactsSeen(own)).then((seen) => {
+    const contacts = rankContacts(seen, own, Date.now());
+    cache.set(key, { at: Date.now(), contacts, next: null });
+    return contacts;
+  });
+  if (known === undefined) return await next;
+  known.next = next;
+  next.catch(() => (known.next = null));
+  return known.contacts;
 }

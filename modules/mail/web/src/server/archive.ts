@@ -7,10 +7,13 @@ import { simpleParser, type AddressObject } from "mailparser";
 import type { Credentials } from "@/mail/session";
 import type { SearchTerm } from "@/mail/search";
 import type { Address, Attachment, MessagePage, MessageSummary, MessageView, RawFolder } from "@/mail/types";
-import { DRAFTS } from "@/mail/folders";
+import type { Seen } from "@/mail/contacts";
+import { DRAFTS, EVERYTHING } from "@/mail/folders";
 import { noteIfSlow } from "./slow";
 
 export const PAGE_SIZE = 50;
+/** How many of the newest sent and received messages the address suggestions are worked out from. */
+const CONTACT_MESSAGES = 3000;
 const SORT_CACHE_MS = 60_000;
 
 export class SignInRefused extends Error {}
@@ -219,6 +222,38 @@ export class Archive {
     );
     response.next();
     return found;
+  }
+
+  /** Who the person's newest mail went to (what they sent, from one of `own`) and came from, for address
+   * suggestions (src/mail/contacts.ts). */
+  public async contactsSeen(own: readonly string[]): Promise<Seen[]> {
+    const started = performance.now();
+    const lock = await this.lock(EVERYTHING, true);
+    try {
+      const newest = await this.sorted(EVERYTHING, []);
+      const query = own.length === 1 ? { from: own[0] } : { or: own.map((address) => ({ from: address })) };
+      const sentUids = own.length === 0 ? [] : (await this.client.search(query, { uid: true })) || [];
+      const isSent = new Set(sentUids);
+      const sent = newest.filter((uid) => isSent.has(uid)).slice(0, CONTACT_MESSAGES);
+      const received = newest.filter((uid) => !isSent.has(uid)).slice(0, CONTACT_MESSAGES);
+      const seen: Seen[] = [];
+      const wanted = [...sent, ...received];
+      if (wanted.length > 0) {
+        for await (const message of this.client.fetch(wanted.join(","), { uid: true, envelope: true, internalDate: true }, { uid: true })) {
+          const at = message.internalDate instanceof Date ? message.internalDate.getTime() : 0;
+          const envelope = message.envelope;
+          seen.push(
+            isSent.has(message.uid)
+              ? { sent: true, at, people: [...addresses(envelope?.to), ...addresses(envelope?.cc)] }
+              : { sent: false, at, people: addresses(envelope?.from) },
+          );
+        }
+      }
+      noteIfSlow("archive contacts", started, { person: this.person, messages: seen.length });
+      return seen;
+    } finally {
+      lock.release();
+    }
   }
 
   private async lock(folder: string, readOnly: boolean) {
