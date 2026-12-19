@@ -3,15 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Unavailable } from "@/components/Unavailable";
+import { WeekView } from "@/components/WeekView";
 import { addDays, dayLabel, dayStart, isDay, timeLabel, todayIn } from "@/calendar/days";
 import { agenda } from "@/calendar/events";
+import { minutesNow, week, weekStart } from "@/calendar/week";
 import { CalendarRefused, CalendarUnavailable, calendarEnabled, calendars, events, type CalendarEvent, type CalendarInfo } from "@/server/calendar";
 import { mailEnv } from "@/server/mail";
 import { forPerson } from "@/server/pages";
 
 export const dynamic = "force-dynamic";
 
-/** Days shown at once, and how far Earlier and Later go. */
+/** Days the list shows at once, and how far Earlier and Later go there; the week view goes a week. */
 const DAYS = 28;
 
 const DONE: Record<string, string> = {
@@ -20,7 +22,7 @@ const DONE: Record<string, string> = {
 };
 
 interface Props {
-  readonly searchParams: Promise<{ from?: string; done?: string; problem?: string }>;
+  readonly searchParams: Promise<{ from?: string; view?: string; done?: string; problem?: string }>;
 }
 
 function eventHref(event: CalendarEvent): string {
@@ -39,15 +41,19 @@ function When({ event, timeZone }: { readonly event: CalendarEvent; readonly tim
 
 export default async function CalendarPage({ searchParams }: Props) {
   if (!calendarEnabled()) notFound();
-  const { from, done, problem } = await searchParams;
+  const { from, view, done, problem } = await searchParams;
   const timeZone = mailEnv().timeZone ?? "UTC";
   const today = todayIn(timeZone);
-  const first = from !== undefined && isDay(from) ? from : today;
+  const list = view === "list";
+  const asked = from !== undefined && isDay(from) ? from : today;
+  const first = list ? asked : weekStart(asked);
+  const span = list ? DAYS : 7;
+  const here = (day: string) => `/calendar?from=${day}${list ? "&view=list" : ""}`;
   const loaded = await forPerson(async ({ credentials, accounts, folders }) => {
     try {
       const all = await calendars(credentials);
       // A day either side, for all-day events (kept in UTC days) and events crossing midnight.
-      const found = await events(credentials, all, dayStart(addDays(first, -1), timeZone), dayStart(addDays(first, DAYS + 1), timeZone));
+      const found = await events(credentials, all, dayStart(addDays(first, -1), timeZone), dayStart(addDays(first, span + 1), timeZone));
       return { person: credentials.person, accounts, folders, all, found, failed: null };
     } catch (error) {
       if (!(error instanceof CalendarUnavailable || error instanceof CalendarRefused)) throw error;
@@ -59,6 +65,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   const colours = new Map(all.map((c) => [c.id, c.color]));
   const names = new Map(all.map((c) => [c.id, c.name]));
   const days = agenda(found, first, DAYS, timeZone);
+  const thisWeek = weekStart(today);
   const tool = "inline-flex items-center gap-1 rounded-full border border-line bg-card px-3 py-1.5 text-sm hover:bg-card-hover";
 
   return (
@@ -66,11 +73,15 @@ export default async function CalendarPage({ searchParams }: Props) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">Calendar</h1>
         <nav aria-label="Weeks" className="flex flex-wrap items-center gap-2">
-          <Link href={`/calendar?from=${addDays(first, -DAYS)}`} data-shortcut="p" className={tool} aria-label="Earlier four weeks">
+          <span className="inline-flex rounded-full border border-line bg-card p-0.5 text-sm">
+            <Link href={`/calendar?from=${first}`} aria-current={list ? undefined : "page"} className="rounded-full px-3 py-1 hover:bg-card-hover aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium">Week</Link>
+            <Link href={`/calendar?from=${first}&view=list`} aria-current={list ? "page" : undefined} className="rounded-full px-3 py-1 hover:bg-card-hover aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium">List</Link>
+          </span>
+          <Link href={here(addDays(first, -span))} data-shortcut="p" className={tool} aria-label={list ? "Earlier four weeks" : "Earlier week"}>
             <ChevronLeft className="size-4" aria-hidden="true" /> Earlier
           </Link>
-          {first !== today ? <Link href="/calendar" className={tool}>Today</Link> : null}
-          <Link href={`/calendar?from=${addDays(first, DAYS)}`} data-shortcut="n" className={tool} aria-label="Later four weeks">
+          {(list ? first !== today : first !== thisWeek) ? <Link href={list ? "/calendar?view=list" : "/calendar"} className={tool}>Today</Link> : null}
+          <Link href={here(addDays(first, span))} data-shortcut="n" className={tool} aria-label={list ? "Later four weeks" : "Later week"}>
             Later <ChevronRight className="size-4" aria-hidden="true" />
           </Link>
           <Link href={`/calendar/new?day=${first}`} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-paper hover:opacity-90">
@@ -97,7 +108,9 @@ export default async function CalendarPage({ searchParams }: Props) {
               </li>
             ))}
           </ul>
-          {days.length === 0 ? (
+          {!list ? (
+            <WeekView week={week(found, first, timeZone)} today={today} timeZone={timeZone} colours={colours} nowMinutes={minutesNow(timeZone)} />
+          ) : days.length === 0 ? (
             <p className="rounded-2xl border border-line bg-card px-5 py-8 text-center text-ink-soft">Nothing in these four weeks.</p>
           ) : (
             <ol className="flex flex-col gap-4">
