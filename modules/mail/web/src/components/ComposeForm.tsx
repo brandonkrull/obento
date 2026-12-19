@@ -4,10 +4,12 @@
 // Send goes out through your own account; Save keeps it in Drafts to finish later.
 
 import { Paperclip, Send } from "lucide-react";
-import { useActionState, useRef, useState, type KeyboardEvent } from "react";
+import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { write, type WriteState } from "@/app/write/actions";
+import type { Contact } from "@/mail/contacts";
 import { fileSize } from "@/mail/format";
 import type { Attachment } from "@/mail/types";
+import { AddressInput } from "./AddressInput";
 
 export type ComposeSource =
   | { readonly kind: "archive"; readonly folder: string; readonly uid: number }
@@ -48,6 +50,18 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
   const [showCopies, setShowCopies] = useState(start.cc !== "" || start.bcc !== "");
   const [files, setFiles] = useState<File[]>([]);
   const sendButton = useRef<HTMLButtonElement>(null);
+  // The people you write to, for suggestions as you type an address; without them the fields work as before.
+  const [contacts, setContacts] = useState<readonly Contact[]>([]);
+  useEffect(() => {
+    let current = true;
+    fetch("/contacts")
+      .then((response) => (response.ok ? (response.json() as Promise<{ contacts: Contact[] }>) : { contacts: [] }))
+      .then((answer) => current && setContacts(answer.contacts))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
 
   // ⌘ Enter (Ctrl Enter elsewhere) sends from any field, as in Gmail.
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>): void {
@@ -80,7 +94,8 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
       <input type="hidden" name="back" value={start.back ?? ""} />
       <input type="hidden" name="draftUid" value={start.draftUid ?? ""} />
 
-      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+      {/* Not overflow-hidden: the address suggestions hang below their field. */}
+      <div className="rounded-2xl border border-line bg-card">
         <Row label="From" htmlFor="from">
           <select id="from" name="from" defaultValue={start.from} className={`${field} cursor-pointer`}>
             {start.addresses.map((address) => (
@@ -89,15 +104,15 @@ export function ComposeForm({ start }: { readonly start: ComposeStart }) {
           </select>
         </Row>
         <Row label="To" htmlFor="to">
-          <input id="to" name="to" defaultValue={start.to} autoComplete="email" multiple spellCheck={false} autoFocus={start.to === ""} className={field} />
+          <AddressInput id="to" name="to" defaultValue={start.to} contacts={contacts} autoFocus={start.to === ""} className={field} />
           {!showCopies ? (
             <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-sm text-ink-soft hover:text-ink">Cc Bcc</button>
           ) : null}
         </Row>
         {showCopies ? (
           <>
-            <Row label="Cc" htmlFor="cc"><input id="cc" name="cc" defaultValue={start.cc} spellCheck={false} className={field} /></Row>
-            <Row label="Bcc" htmlFor="bcc"><input id="bcc" name="bcc" defaultValue={start.bcc} spellCheck={false} className={field} /></Row>
+            <Row label="Cc" htmlFor="cc"><AddressInput id="cc" name="cc" defaultValue={start.cc} contacts={contacts} className={field} /></Row>
+            <Row label="Bcc" htmlFor="bcc"><AddressInput id="bcc" name="bcc" defaultValue={start.bcc} contacts={contacts} className={field} /></Row>
           </>
         ) : null}
         <Row label="Subject" htmlFor="subject">
