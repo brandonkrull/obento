@@ -63,15 +63,8 @@ def request(method, url, user, password, body=None, depth=None, content_type="ap
         return e.code, e.read()
 
 
-def calendars(address, password):
-    """[(url, calendar id, name, colour, writable)] for the account, its main calendar first."""
-    base = GOOGLE_URL.format(address=urllib.parse.quote(address, safe="@"))
-    status, body = request("PROPFIND", base, address, password, LIST_BODY, "1")
-    if status in (401, 403):
-        raise Refused(f"Google refused the app password ({status}): a new app password, or Google has closed the "
-                      "old calendar address (RUNBOOK \"Calendars\")")
-    if status != 207:
-        raise Refused(f"Google answered {status} listing the calendars")
+def listed(body, base):
+    """[(url, calendar id, name, colour, writable)] for the event calendars in a PROPFIND answer."""
     found = []
     for response in ET.fromstring(body).findall("d:response", NS):
         href = response.findtext("d:href", "", NS)
@@ -88,12 +81,52 @@ def calendars(address, password):
         name = (prop.findtext("d:displayname", "", NS) or ident).strip()
         colour = (prop.findtext("a:calendar-color", "", NS) or "").strip()
         found.append((urllib.parse.urljoin(base, href), ident, name, colour, bool(rights)))
+    return found
+
+
+def refused(status):
+    return Refused(f"Google refused the app password ({status}): a new app password, or Google has closed the "
+                   "old calendar address (RUNBOOK \"Calendars\")")
+
+
+def calendars(address, password, shared=()):
+    """[(url, calendar id, name, colour, writable)] for the account, its main calendar first: those Google lists
+    for it, and the calendars shared with it named by their Calendar ID in CALENDAR_GOOGLE_SHARED (Google's old
+    address lists only the account's own main calendar)."""
+    base = GOOGLE_URL.format(address=urllib.parse.quote(address, safe="@"))
+    status, body = request("PROPFIND", base, address, password, LIST_BODY, "1")
+    if status in (401, 403):
+        raise refused(status)
+    if status != 207:
+        raise Refused(f"Google answered {status} listing the calendars")
+    found = listed(body, base)
     if not found:
         # Nothing listed: the main calendar, which always answers at <address>/events/, beside <address>/user/.
         main = urllib.parse.urljoin(base, "../events/")
         found.append((main, address, address, "", True))
+    for ident in shared:
+        if any(c[1] == ident for c in found):
+            continue
+        url = urllib.parse.urljoin(GOOGLE_URL.format(address=urllib.parse.quote(ident, safe="@")), "../events/")
+        status, body = request("PROPFIND", url, address, password, LIST_BODY, "0")
+        if status == 401:
+            raise refused(status)
+        if status != 207:
+            raise Refused(f"Google answered {status} for the shared calendar {ident}: check its Calendar ID, and "
+                          f"that it's shared with {address}")
+        found += [(u, ident, name, colour, writable) for u, _, name, colour, writable in listed(body, url)][:1]
     found.sort(key=lambda c: (c[1] != address, c[2].lower()))
     return found
+
+
+def shared_calendars(person, folder):
+    """The Calendar IDs CALENDAR_GOOGLE_SHARED names for this account: "<person>/<folder>=<id>,<id> ..."."""
+    ids = []
+    for entry in os.environ.get("CALENDAR_GOOGLE_SHARED", "").split():
+        account, _, named = entry.partition("=")
+        if account == f"{person}/{folder}":
+            ids += [i.strip() for i in named.split(",") if i.strip()]
+    return ids
 
 
 def home_name(folder, ident, address):
@@ -137,7 +170,7 @@ def toml(value):
 
 def sync_account(index, person, folder, address, calsync, listing, debug):
     password = read(f"pw-{index}")
-    found = calendars(address, password)
+    found = calendars(address, password, shared_calendars(person, folder))
     if listing:
         for url, ident, name, _, writable in found:
             print(f"  {person}/{folder}: {name} ({'read and write' if writable else 'read only'}) -> "

@@ -1334,6 +1334,13 @@ stop one day; the sync then alerts (below), and the way on would be setting up G
 project) instead. Accounts on other servers have no calendar sync. `CALENDAR_GOOGLE=off` in `.env` leaves
 Google alone (the home calendars keep working).
 
+The old address lists only each account's own main calendar. A calendar someone else shares with the account
+(another person's Google calendar, a family or school calendar) is added by its **Calendar ID**, found in Google
+Calendar under the calendar's settings, "Integrate calendar": `CALENDAR_GOOGLE_SHARED="<person>/<folder>=<id>,<id>"`
+in `.env` (several accounts separated by spaces), then `obento update`. It's synced from the next run, read-only
+when it's shared read-only. An ID Google doesn't know for that account makes the sync fail with "check its
+Calendar ID".
+
 - See which calendars it syncs, without syncing: `sudo /opt/obento/modules/calendar/calendar-sync.sh --list`
 - Run it now: `sudo systemctl start obento-calsync`; what it did: `journalctl -u obento-calsync`
 - The calendar server's log: `obento logs radicale`

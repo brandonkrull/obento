@@ -47,7 +47,7 @@ output="$(mktemp)"
 status=0
 # /tmp is written: SQLite puts vdirsyncer's memory of a big calendar there while saving it ("disk I/O error").
 docker run --rm --network obento_default --user 10005:10005 --read-only --tmpfs /tmp --cap-drop ALL \
-  --security-opt no-new-privileges \
+  --security-opt no-new-privileges -e CALENDAR_GOOGLE_SHARED="${CALENDAR_GOOGLE_SHARED:-}" \
   -v "$secrets:/run/sync:ro" -v "$CALENDAR_DIR/sync/state:/status" \
   -v "/opt/obento/modules/calendar/calendar-sync.py:/app/calendar-sync.py:ro" \
   obento-calendar:alpine3.22-2 python3 /app/calendar-sync.py ${MODE:+"$MODE"} > "$output" 2>&1 || status=$?
