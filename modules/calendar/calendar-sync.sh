@@ -45,7 +45,8 @@ install -d -m 700 -o 10005 -g 10005 "$CALENDAR_DIR/sync/state"
 
 output="$(mktemp)"
 status=0
-docker run --rm --network obento_default --user 10005:10005 --read-only --cap-drop ALL \
+# /tmp is written: SQLite puts vdirsyncer's memory of a big calendar there while saving it ("disk I/O error").
+docker run --rm --network obento_default --user 10005:10005 --read-only --tmpfs /tmp --cap-drop ALL \
   --security-opt no-new-privileges \
   -v "$secrets:/run/sync:ro" -v "$CALENDAR_DIR/sync/state:/status" \
   -v "/opt/obento/modules/calendar/calendar-sync.py:/app/calendar-sync.py:ro" \
