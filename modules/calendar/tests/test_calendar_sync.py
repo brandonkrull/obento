@@ -40,12 +40,23 @@ LISTING = """<?xml version="1.0" encoding="UTF-8"?>
 </D:multistatus>"""
 
 
+# As it answers PROPFIND Depth 0 on a calendar shared with the account, by its Calendar ID: another person's main
+# calendar, shared read-only.
+SHARED = """<?xml version="1.0" encoding="UTF-8"?>
+<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+ <D:response><D:href>/calendar/dav/sam%40gmail.com/events/</D:href>
+  <D:propstat><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>Family</D:displayname>
+  <D:current-user-privilege-set><D:privilege><D:read/></D:privilege></D:current-user-privilege-set></D:prop></D:propstat></D:response>
+</D:multistatus>"""
+
+
 class Google(BaseHTTPRequestHandler):
     answer = (207, LISTING)
+    shared = {"/calendar/dav/sam@gmail.com/events/": (207, SHARED)}
 
     def do_PROPFIND(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        status, body = Google.answer
+        status, body = Google.answer if self.path.endswith("/user/") else Google.shared.get(self.path, (404, ""))
         data = body.encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/xml")
@@ -98,6 +109,24 @@ class Calendars(unittest.TestCase):
         (url, ident, _, _, writable), = sync.calendars(ADDRESS, "app-password")
         self.assertTrue(url.endswith("/calendar/dav/alex@gmail.com/events/"), url)
         self.assertEqual((ident, writable), (ADDRESS, True))
+
+    def test_adds_the_calendars_shared_with_it_by_calendar_id(self):
+        found = sync.calendars(ADDRESS, "app-password", ["sam@gmail.com", "family123@group.calendar.google.com"])
+        sam = next(c for c in found if c[1] == "sam@gmail.com")
+        self.assertEqual((sam[2], sam[4]), ("Family", False))
+        self.assertTrue(sam[0].endswith("/calendar/dav/sam%40gmail.com/events/"), sam[0])  # as Google gave it
+        self.assertEqual(len(found), 4)  # the one already listed isn't added twice
+        with self.assertRaises(sync.Refused) as raised:
+            sync.calendars(ADDRESS, "app-password", ["nobody@gmail.com"])
+        self.assertIn("check its Calendar ID", str(raised.exception))
+
+    def test_reads_which_calendars_are_shared_with_which_account(self):
+        os.environ["CALENDAR_GOOGLE_SHARED"] = "alex/Gmail=sam@gmail.com,x@group.calendar.google.com sam/Gmail=y"
+        try:
+            self.assertEqual(sync.shared_calendars("alex", "Gmail"), ["sam@gmail.com", "x@group.calendar.google.com"])
+            self.assertEqual(sync.shared_calendars("alex", "Work"), [])
+        finally:
+            del os.environ["CALENDAR_GOOGLE_SHARED"]
 
 
 if __name__ == "__main__":
