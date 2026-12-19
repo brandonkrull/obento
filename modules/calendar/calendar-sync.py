@@ -135,7 +135,7 @@ def toml(value):
     return json.dumps(value)
 
 
-def sync_account(index, person, folder, address, calsync, listing):
+def sync_account(index, person, folder, address, calsync, listing, debug):
     password = read(f"pw-{index}")
     found = calendars(address, password)
     if listing:
@@ -175,14 +175,46 @@ password.fetch = ["command", "cat", {toml(os.path.join(SYNC, "calsync"))}]
         f.write("\n".join(lines))
     # discover records each pair (new calendars too) before the first sync; it asks nothing with collections = null.
     for command in (["discover"], ["sync"]):
-        run = subprocess.run(["vdirsyncer", "-c", config, *command, *pairs], capture_output=True, text=True,
+        program = ["python3", "-c", FULL_ERRORS] if debug else ["vdirsyncer"]
+        run = subprocess.run([*program, "-c", config, *command, *pairs], capture_output=True, text=True,
                              timeout=1800, input="")
         if run.returncode != 0:
             break
+    if run.returncode != 0 and debug:
+        print("\n".join(tracebacks(run.stderr)), flush=True)
     if run.returncode != 0:
         problem = [l for l in (run.stderr + run.stdout).splitlines() if "error" in l.lower()][-3:]
         raise Refused("vdirsyncer: " + " | ".join(problem or [f"exit {run.returncode}"]))
     return len(found)
+
+
+# vdirsyncer, printing each unexpected error's whole traceback, with the error that led to it: its own -vdebug
+# shows only the last one ("cannot rollback" hides why the sync stopped), and also logs requests and events.
+FULL_ERRORS = """
+import sys, traceback
+import vdirsyncer.cli.tasks as tasks, vdirsyncer.cli.utils as utils
+handle = utils.handle_cli_error
+def full(status_name=None, e=None):
+    sys.stderr.write("".join(traceback.format_exception(e or sys.exc_info()[1])))
+    handle(status_name, e)
+tasks.handle_cli_error = utils.handle_cli_error = full
+sys.argv[0] = "vdirsyncer"
+from vdirsyncer.cli import app
+sys.exit(app())
+"""
+
+
+def tracebacks(log):
+    """Only the tracebacks and errors from what vdirsyncer printed."""
+    kept, inside = [], False
+    for line in log.splitlines():
+        if "Traceback (most recent call last)" in line or "During handling of the above" in line:
+            inside = True
+        elif line.startswith(("debug:", "info:", "warning:", "error:")):
+            inside = False
+        if inside or line.startswith("error:"):
+            kept.append(line)
+    return kept
 
 
 def read(name):
@@ -192,6 +224,7 @@ def read(name):
 
 def main():
     listing = "--list" in sys.argv[1:]
+    debug = "--debug" in sys.argv[1:]
     os.makedirs(STATUS, exist_ok=True)
     calsync = read("calsync")
     failed = False
@@ -199,7 +232,7 @@ def main():
         accounts = [line.rstrip("\n").split("\t") for line in f if line.strip()]
     for index, (person, folder, address) in enumerate(accounts, 1):
         try:
-            count = sync_account(index, person, folder, address, calsync, listing)
+            count = sync_account(index, person, folder, address, calsync, listing, debug)
             print(f"ok {person}/{folder} {count}", flush=True)
         except (Refused, OSError, ET.ParseError, subprocess.TimeoutExpired) as e:
             failed = True

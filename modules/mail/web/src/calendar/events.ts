@@ -129,15 +129,26 @@ export function occurrences(ics: string, from: number, to: number): Occurrence[]
       if (one.end > from && text(details.item.component, "status").toUpperCase() !== "CANCELLED") out.push(one);
     }
   }
+  // Changed dates without their series: Google's file for an invitation to some dates of someone else's series.
+  const series = new Set(masters.map((c) => text(c, "uid")));
+  for (const lone of components.filter((c) => c.hasProperty("recurrence-id") && !series.has(text(c, "uid")))) {
+    if (text(lone, "status").toUpperCase() === "CANCELLED") continue;
+    const event = new ICAL.Event(lone);
+    const one = occurrence(event, event.startDate, event.endDate, event, true);
+    if (one.start < to && (one.end > from || (one.end === one.start && one.start >= from))) out.push(one);
+  }
   return out;
 }
 
 /** A calendar object's main event, as the form shows it. */
-export function fieldsOf(ics: string, timeZone: string): (EventFields & { readonly recurring: boolean }) | null {
-  const master = parsed(ics).getAllSubcomponents("vevent").find((c) => !c.hasProperty("recurrence-id"));
+export function fieldsOf(ics: string, timeZone: string): (EventFields & { readonly recurring: boolean; readonly seriesElsewhere: boolean }) | null {
+  const events = parsed(ics).getAllSubcomponents("vevent");
+  // Without its series (some dates of someone else's), the first date stands for the file, which isn't changed here.
+  const master = events.find((c) => !c.hasProperty("recurrence-id")) ?? events[0];
   if (master === undefined) return null;
+  const seriesElsewhere = master.hasProperty("recurrence-id");
   const event = new ICAL.Event(master);
-  const one = occurrence(event, event.startDate, event.endDate, event, event.isRecurring());
+  const one = occurrence(event, event.startDate, event.endDate, event, seriesElsewhere || event.isRecurring());
   const day = (at: number, zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
   const time = (at: number) => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
   return {
@@ -151,6 +162,7 @@ export function fieldsOf(ics: string, timeZone: string): (EventFields & { readon
     endDay: day(one.allDay ? one.end - 86_400_000 : one.end, one.allDay ? "UTC" : timeZone),
     endTime: one.allDay ? "10:00" : time(one.end),
     recurring: one.recurring,
+    seriesElsewhere,
   };
 }
 

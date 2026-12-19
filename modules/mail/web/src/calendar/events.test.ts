@@ -36,6 +36,21 @@ describe("occurrences", () => {
     expect(found[0]).toMatchObject({ title: "Christmas Day", allDay: true, start: at("2026-12-25T00:00Z"), end: at("2026-12-26T00:00Z") });
   });
 
+  it("shows the dates of someone else's series it was invited to, without the series", () => {
+    // As Google sends an invitation to some dates of a series: only those dates, no RRULE.
+    const lone = ics(
+      "BEGIN:VEVENT", "UID:theirs@google.com", "DTSTAMP:20261201T000000Z", "RECURRENCE-ID:20261221T170000Z",
+      "DTSTART:20261221T170000Z", "DTEND:20261221T180000Z", "SUMMARY:Planning", "END:VEVENT",
+      "BEGIN:VEVENT", "UID:theirs@google.com", "DTSTAMP:20261201T000000Z", "RECURRENCE-ID:20261228T170000Z",
+      "DTSTART:20261228T170000Z", "DTEND:20261228T180000Z", "SUMMARY:Planning", "STATUS:CANCELLED", "END:VEVENT",
+      "BEGIN:VEVENT", "UID:theirs@google.com", "DTSTAMP:20261201T000000Z", "RECURRENCE-ID:20270104T170000Z",
+      "DTSTART:20270104T170000Z", "DTEND:20270104T180000Z", "SUMMARY:Planning", "END:VEVENT",
+    );
+    const found = occurrences(lone, at("2026-12-01T00:00Z"), at("2027-01-01T00:00Z"));
+    expect(found.map((o) => [new Date(o.start).toISOString(), o.recurring])).toEqual([["2026-12-21T17:00:00.000Z", true]]);
+    expect(fieldsOf(lone, LA)).toMatchObject({ title: "Planning", startDay: "2026-12-21", startTime: "09:00", recurring: true, seriesElsewhere: true });
+  });
+
   it("knows the instant of a wall-clock time, across daylight saving", () => {
     expect(new Date(zonedToUtc(2026, 7, 1, 9, 0, 0, LA)).toISOString()).toBe("2026-07-01T16:00:00.000Z");
     expect(new Date(zonedToUtc(2026, 12, 1, 9, 0, 0, LA)).toISOString()).toBe("2026-12-01T17:00:00.000Z");
@@ -50,7 +65,7 @@ describe("writing events", () => {
     const written = newEvent(fields, "abc@obento", at("2026-12-19T00:00Z"), LA);
     expect(written).toContain("DTSTART:20261222T170000Z");
     expect(written).toContain("UID:abc@obento");
-    expect(fieldsOf(written, LA)).toEqual({ ...fields, recurring: false });
+    expect(fieldsOf(written, LA)).toEqual({ ...fields, recurring: false, seriesElsewhere: false });
     const allDay = newEvent({ ...fields, allDay: true, endDay: "2026-12-23" }, "d@obento", 0, LA);
     expect(allDay).toContain("DTSTART;VALUE=DATE:20261222");
     expect(allDay).toContain("DTEND;VALUE=DATE:20261224");
