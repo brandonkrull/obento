@@ -86,7 +86,11 @@ services:
   # restarts it when the file changes). Only Chat reaches it, on Docker's network; no published port.
   mail-search:
     container_name: mail-search
-    image: ${OBENTO_IMAGE_MAIL_SEARCH:-python:3.13-alpine}
+    image: obento-mail-search:py3.13-alpine3.22
+    build:
+      context: ../modules/mail
+      dockerfile: search.Dockerfile
+    pull_policy: never
     command: ["python", "-I", "/app/mail-search.py"]
     user: "10002:10002"
     env_file:
@@ -95,9 +99,16 @@ services:
     environment:
       MAIL_SEARCH_IMAP: dovecot:31143
       MAIL_SEARCH_CONFIG: /config
+      MAIL_SEARCH_CACHE: /cache
+      # Scanned attachments and photos are read by the same vision model as the notes' (NOTES_OCR_URL, else the
+      # model server's); without either, only files with their own text are read.
+      MAIL_SEARCH_OCR_URL: ${NOTES_OCR_URL:-${MODEL_SERVER:+http://${MODEL_SERVER}:11434}}
+      MAIL_SEARCH_OCR_MODEL: ${NOTES_OCR_MODEL:-llamaindex/ocria-1}
       TZ: ${TZ}
     volumes:
       - ${SSD_DATA}/mail/search-app:/app:ro
+      # Attachments' text, read once (install.sh makes it; mail-search forgets entries after 60 days).
+      - ${SSD_DATA}/mail/search-cache:/cache
       # The search login's password and the tokens' hashes, written by 'sudo obento setup chat --mail'.
       - ${SSD_DATA}/mail/search:/config:ro
     read_only: true

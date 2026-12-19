@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 run=run
 mkdir -p "$run/auth" "$run/vmail" "$run/send-app" "$run/send"
 printf '%s\n' 'alex:{PLAIN}alex-password::::' 'sam:{PLAIN}sam-password::::' > "$run/auth/users"
-printf '%s\n' 'sync:{PLAIN}sync-password::::' 'keep:{PLAIN}keep-password::::' > "$run/auth/masters"
+printf '%s\n' 'sync:{PLAIN}sync-password::::' 'keep:{PLAIN}keep-password::::' 'search:{PLAIN}search-password::::' > "$run/auth/masters"
 : > "$run/auth/masters-send"
 # mail-send as on the computer, except that the "provider" (Mailpit) has no TLS.
 cp ../../mail-send.sh "$run/send-app/"
