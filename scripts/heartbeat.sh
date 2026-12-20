@@ -9,6 +9,23 @@
 source "$(dirname "$(readlink -f "$0")")/check.sh"
 require_root
 
+# A wired link systemd-networkd has given up on ("failed") no longer renews its address or notices the cable,
+# so the server drops off the network when its lease runs out, and the house's DNS with it. That happened on
+# 2026-12-18: a route change timed out while the server was out of memory, and the lease ran out 15 hours
+# later. Start such a link again before it gets that far.
+repair_network() {
+  command -v networkctl >/dev/null || return 0
+  local link type setup
+  while read -r _ link type _ setup _; do
+    [[ "$type" == ether && "$setup" == failed ]] || continue
+    logger -t obento "network: systemd-networkd gave up on $link; configuring it again"
+    networkctl reconfigure "$link" || true
+    notify high "Network connection restarted" \
+      "The server's wired connection ($link) had stopped being looked after and was started again. If the house's internet was down, it should be back; if it isn't, restart the server."
+  done < <(networkctl list --no-legend 2>/dev/null)
+}
+repair_network
+
 CHECK_QUIET=1 run_checks
 echo "$CHECK_SUMMARY"
 grep -E '^(FAIL|warn)' <<<"$CHECK_REPORT"

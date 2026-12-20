@@ -12,6 +12,7 @@ import argparse
 import re
 import select
 import signal
+import socket
 import socketserver
 import threading
 import time
@@ -91,6 +92,7 @@ class FakeGmail:
         self.version = 0                       # moves with each new message, for sessions waiting in IDLE
         self.muted = set()                     # sessions that hear commands but never answer (a dropped line)
         self.delay = 0.0                       # seconds before each answer, for trying the app at Gmail's pace
+        self.hang_up_in_idle = False           # sessions in IDLE announce new mail, then close the connection
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -213,6 +215,10 @@ class Session:
                     with fake.lock:
                         count = sum(1 for m in fake.messages if m.in_folder(self.selected))
                     self.send(f"* {count} EXISTS\r\n")
+                    if fake.hang_up_in_idle:
+                        self.wfile.flush()
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        return False
             if not self.rfile.readline():
                 return False
             return self.send(f"{tag} OK IDLE terminated (Success)\r\n")

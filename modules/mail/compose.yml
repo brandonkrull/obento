@@ -143,6 +143,10 @@ services:
       # New mail leaves a file per account here; obento-mailsync-now.path copies it into the archive right away.
       - ${SSD_DATA}/mail/live-signal:/signal
     read_only: true
+    # It uses tens of MB; a conversation with big attachments briefly more. The cap means a runaway is restarted
+    # on its own instead of starving the server (a loop on a dropped connection reached 26 GB on 2026-12-18 and
+    # froze tamago long enough for its network to fail).
+    mem_limit: 1g
     cap_drop: [ALL]
     security_opt: [no-new-privileges]
     healthcheck:

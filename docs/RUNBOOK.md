@@ -1648,7 +1648,7 @@ apps' own night jobs are set in each app: see "Quiet nights" below.
 | B2 backup | daily 1:30 pm | OK / FAILED |
 | B2 read-back check (5%) | monthly, the 15th at 2 pm | result |
 | Restore test: a sample of photos, the photo database, passwords, files and mail from B2 | quarterly, the 20th of Jan/Apr/Jul/Oct at 10:30 am | report either way (email too) |
-| Health check (`obento check`) and heartbeat | every 15 minutes | once when the backup is older than 2 days; heartbeat to `HEARTBEAT_URL` |
+| Health check (`obento check`) and heartbeat | every 15 minutes | once when the backup is older than 2 days; when it restarts a failed network connection; heartbeat to `HEARTBEAT_URL` |
 | UPS on battery / low battery | instantly | auto-shutdown on low battery |
 | Support access runs out (module support) | checked every minute | "Support access off" |
 | Updates: Ubuntu, Docker, Tailscale, Node.js (not the kernel) | nightly, ~6 am | — (log: `/var/log/unattended-upgrades/`) |
@@ -1686,6 +1686,12 @@ Every 15 minutes `obento-heartbeat.timer` runs the same checks as root. When the
 2 days old (`BACKUP_MAX_AGE_DAYS`) and none is running, it alerts once (high, so by email too with
 `NTFY_EMAIL`), and again only after a newer backup has succeeded and fallen behind too. A server without the
 off-site backup set up gets no such alert.
+
+The timer also restarts the wired connection when systemd-networkd has given up on it (`networkctl` shows it as
+`failed`), and alerts (high) when it does. A link in that state keeps its address only until the DHCP lease
+runs out, then the server drops off the network and every device in the house loses DNS. It happened once,
+after the server ran out of memory (2026-12-18); if it happens again, look for what used the memory
+(`journalctl -k | grep -i oom`).
 
 **Heartbeat (optional, for whoever looks after the server).** A server that is off, offline or frozen sends no
 alerts at all. With a ping URL in `HEARTBEAT_URL`, the timer pings it every 15 minutes when no check failed,

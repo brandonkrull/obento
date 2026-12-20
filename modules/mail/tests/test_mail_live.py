@@ -161,6 +161,33 @@ class Gmail(unittest.TestCase):
             watcher.stopped = True
             live.SIGNAL = ""
 
+    def test_a_connection_closed_during_idle_ends_the_watch(self):
+        # Before the fix, a closed connection stayed readable with nothing to read, and the watcher collected
+        # empty lines forever: 26 GB on tamago until the kernel killed it (2026-12-18).
+        watcher = live.Watcher(live.account_of("alex", "Gmail"))
+        ended = []
+
+        def watch():
+            try:
+                watcher.watch()
+            except Exception as e:
+                ended.append(e)
+        thread = threading.Thread(target=watch, daemon=True)
+        since = live.wait_for_change("alex", -1)
+        thread.start()
+        try:
+            time.sleep(0.5)                                # the watcher is in IDLE by now
+            fake.hang_up_in_idle = True
+            fake.add(sample_message("Coach <coach@club.example>", "alex@example.com", "Rain", "Cancelled",
+                                    NOW, "t-rain@club.example"))
+            thread.join(3)
+        finally:
+            fake.hang_up_in_idle = False
+            watcher.stopped = True
+        self.assertFalse(thread.is_alive())
+        self.assertIsInstance(ended[0], imaplib.IMAP4.abort)
+        self.assertNotEqual(live.wait_for_change("alex", since), since)    # the mail it heard of still counts
+
     def test_nothing_new_means_the_wait_ends_unchanged(self):
         wait, live.CHANGES_WAIT = live.CHANGES_WAIT, 0.2
         try:

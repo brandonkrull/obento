@@ -891,6 +891,15 @@ def readable(conn, seconds):
     return bool(select.select([conn.sock], [], [], seconds)[0])
 
 
+def read_line(conn):
+    """One line from the server. A closed connection stays readable but has nothing to read: that's an abort,
+    never an empty line (a loop collecting those grew to 26 GB on tamago and took the house's network down)."""
+    line = conn.readline()
+    if not line:
+        raise imaplib.IMAP4.abort("connection closed")
+    return line
+
+
 class Watcher:
     """Waits in IDLE on one account's inbox and reports what it hears."""
 
@@ -937,15 +946,17 @@ class Watcher:
         if not conn.readline().startswith(b"+"):
             raise imaplib.IMAP4.abort("IDLE refused")
         heard = []
-        if readable(conn, IDLE_RENEW):
-            heard.append(conn.readline())
-            while readable(conn, 1):           # a burst (several messages at once) is one change
-                heard.append(conn.readline())
+        try:
+            if readable(conn, IDLE_RENEW):
+                heard.append(read_line(conn))
+                while readable(conn, 1):       # a burst (several messages at once) is one change
+                    heard.append(read_line(conn))
+        except imaplib.IMAP4.abort:
+            self.report(heard)                 # what came before the server hung up still counts
+            raise
         conn.send(b"DONE\r\n")
         while True:
-            line = conn.readline()
-            if not line:
-                raise imaplib.IMAP4.abort("connection closed")
+            line = read_line(conn)
             if line.startswith(tag.encode()):
                 conn.tagged_commands.pop(tag.encode(), None)
                 break
